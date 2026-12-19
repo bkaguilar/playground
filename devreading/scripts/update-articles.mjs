@@ -29,9 +29,9 @@ async function frontendFocus() {
     const link = typeof item.link === "string" ? item.link : item.link?.["@_href"] ?? item.guid ?? "";
     let url = "";
     try { url = new URL(String(link), "https://frontendfoc.us/").toString(); } catch {}
-    const title = String(item.title ?? "").replace(/\\s+/g, " ").trim();
+    const title = String(item.title ?? "").replace(/\s+/g, " ").trim();
     const rawDescription = String(item.description ?? item.summary ?? item.content ?? "");
-    const summary = rawDescription.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\\s+/g, " ").trim().slice(0, 900);
+    const summary = rawDescription.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 900);
     return {
       id: `frontend-${url || index}`, title, url, source: "Frontend Focus",
       publishedAt: toIso(item.pubDate ?? item.published ?? item.updated),
@@ -68,7 +68,7 @@ if (!articles.length) throw new Error(`Both newsletter sources failed. ${sourceE
 
 const unique = new Map();
 for (const article of articles) {
-  const key = article.url.split("#")[0].replace(/\\/$/, "");
+  const key = article.url.split("#")[0].replace(/\/$/, "");
   if (!unique.has(key)) unique.set(key, article);
 }
 const dataset = {
@@ -79,6 +79,6 @@ const dataset = {
 };
 const output = path.join(process.cwd(), "public", "articles.json");
 await fs.mkdir(path.dirname(output), { recursive: true });
-await fs.writeFile(output, JSON.stringify(dataset, null, 2) + "\\n", "utf8");
+await fs.writeFile(output, JSON.stringify(dataset, null, 2) + "\n", "utf8");
 console.log(`Wrote ${dataset.totalCollected} unique items to ${output}`);
-if (sourceErrors.length) console.warn(sourceErrors.join("\\n"));
+if (sourceErrors.length) console.warn(sourceErrors.join("\n"));
