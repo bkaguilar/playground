@@ -1,0 +1,28 @@
+:root{--ink:#17201d;--muted:#75807a;--line:#e4e9e5;--paper:#f8faf7;--deep:#244c3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"DM Sans",sans-serif}
+button,input,select{font:inherit}button{cursor:pointer}
+.shell{max-width:1060px;margin:auto;padding:0 42px}
+.topbar{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.brand{color:var(--ink);text-decoration:none;font-size:21px;font-weight:700;letter-spacing:-.8px}.brand span{color:#9bbf32}
+.top-actions{display:flex;align-items:center;gap:22px}
+.privacy,.eyebrow,.article-meta,.score span,.meta{font-family:"DM Mono",monospace;font-size:10px;letter-spacing:1px;text-transform:uppercase}
+.privacy,.meta{color:var(--muted)}.refresh{border:0;border-radius:4px;background:var(--ink);color:white;padding:11px 15px;font-size:12px}.refresh:disabled{opacity:.55;cursor:wait}
+.intro{padding:70px 0 56px;border-bottom:1px solid var(--line)}.eyebrow{color:#7d8d82}
+.intro h1{margin:17px 0;font-size:clamp(42px,6vw,67px);line-height:1.04;letter-spacing:-3px;font-weight:600}.intro h1 em{color:var(--deep);font-family:"Playfair Display",serif;font-weight:600}
+.intro p{margin:0;color:#66716b;font-size:15px}
+.interest-panel,.results{padding:35px 0;border-bottom:1px solid var(--line)}.section-head{display:flex;align-items:end;justify-content:space-between;gap:18px;margin-bottom:20px}.section-head h2{margin:6px 0 0;font-size:22px;letter-spacing:-.7px}
+.text-button{border:0;background:none;color:var(--deep);font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{border:1px solid #dce3dc;border-radius:3px;background:transparent;padding:9px 11px;color:#657169;font-size:12px}.chip.selected{border-color:#cfe29d;background:#e9f4d0;color:#34513b}
+.results{padding-bottom:70px}.results-head{margin-bottom:12px}.dataset-date{margin-bottom:18px;color:#89958d;font-family:"DM Mono",monospace;font-size:10px}
+.filters{display:flex;gap:10px;margin-bottom:18px}.filters input,.filters select{min-height:40px;border:1px solid var(--line);border-radius:3px;background:white;padding:0 12px;color:var(--ink);font-size:12px}.filters input{flex:1;min-width:0}.filters select{min-width:165px}
+.article-list{border-top:1px solid var(--line)}.article{display:grid;grid-template-columns:42px minmax(0,1fr) 60px;gap:18px;padding:24px 0;border-bottom:1px solid var(--line)}
+.rank{padding-top:2px;color:#a0aaa3;font:12px "DM Mono",monospace}.article-meta{display:flex;gap:9px;color:#8b968e;font-size:9px}.article-meta .source{color:#426c56}
+.article h3{margin:9px 0 7px;font-size:18px;line-height:1.35;letter-spacing:-.4px}.article h3 a{color:var(--ink);text-decoration:none}.article h3 a:hover{color:var(--deep);text-decoration:underline;text-underline-offset:3px}
+.article p{max-width:730px;margin:0;color:#69756d;font-size:12px;line-height:1.65}.article-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+.tags{display:flex;flex-wrap:wrap;gap:6px}.tags span{border-radius:2px;background:#edf1eb;padding:5px 7px;color:#66736a;font-size:9px}
+.save{border:0;background:none;color:#718077;font-size:10px;white-space:nowrap}.save.is-saved{color:#315d42}
+.score{padding-top:1px;text-align:right}.score strong{display:block;color:var(--deep);font:19px "DM Mono",monospace}.score span{color:#98a39b;font-size:8px}
+.notice,.source-warning{margin:18px 0;border:1px solid var(--line);background:#eff3ed;padding:20px;color:#59675d;font-size:12px}.notice.error{border-color:#f0d4ce;background:#fff0ed;color:#943e32}.source-warning{background:#fff9e8}.source-warning p{margin:7px 0 0;overflow-wrap:anywhere}
+[hidden]{display:none!important}footer{padding-top:24px;color:#929b94;font-size:10px;line-height:1.6}
+@media(max-width:650px){.shell{padding:0 20px}.topbar{height:70px}.privacy{display:none}.intro{padding:55px 0 42px}.intro h1{letter-spacing:-2px}.article{grid-template-columns:25px minmax(0,1fr) 44px;gap:10px}.article h3{font-size:16px}.article-foot{align-items:flex-start;flex-direction:column}.filters{flex-direction:column}.filters select{height:40px}.meta{font-size:8px}}
