@@ -34,7 +34,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Collect newsletter issues and validate static site
+      - name: Collect Fru.dev issues and validate static site
         working-directory: devreading
         run: |
           node scripts/update-articles.mjs
