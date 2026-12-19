@@ -19,9 +19,9 @@ python3 -m http.server 8080
 Open http://localhost:8080.
 
 ## GitHub Pages
-The workflow `.github/workflows/devreading-pages.yml` collects a current Fru.dev snapshot, validates the static files, uploads this directory and deploys after changes reach `master`. It also refreshes the deployed snapshot daily and supports manual runs.
+The workflow `.github/workflows/devreading-pages.yml` collects a current Fru.dev snapshot, validates the static files, places the site under `devreading/` in the Pages artifact, and deploys after changes reach `master`. It also refreshes the deployed snapshot daily and supports manual runs.
 
-Expected URL: https://bkaguilar.github.io/playground/
+Expected URL: https://bkaguilar.github.io/playground/devreading/
 
 In repository Settings → Pages, select **GitHub Actions** as the deployment source if needed. GitHub Pages publishing from a private repository requires an eligible paid plan; the published site is public even if the repository is private.
 
