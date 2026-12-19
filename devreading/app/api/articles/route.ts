@@ -1,3 +1,0 @@
-import {NextResponse} from "next/server";import {fetchAllArticles} from "@/lib/feeds";import {DEFAULT_INTERESTS,rankArticles} from "@/lib/rank";
-export const runtime="nodejs";export const revalidate=1800;
-export async function GET(request:Request){const {searchParams}=new URL(request.url);const interests=searchParams.getAll("interest").length?searchParams.getAll("interest"):DEFAULT_INTERESTS;try{const {articles,errors}=await fetchAllArticles();return NextResponse.json({generatedAt:new Date().toISOString(),totalCollected:articles.length,interests,articles:rankArticles(articles,interests),sourceErrors:errors});}catch(error){return NextResponse.json({error:String(error)},{status:502});}}
