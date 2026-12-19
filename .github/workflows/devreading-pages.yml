@@ -46,20 +46,6 @@ jobs:
         run: |
           mkdir -p _site/devreading
           cp -R devreading/. _site/devreading/
-          cat > _site/index.html <<'EOF'
-          <!doctype html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <meta http-equiv="refresh" content="0; url=./devreading/">
-            <title>DevReading</title>
-          </head>
-          <body>
-            <p>Redirecting to <a href="./devreading/">DevReading</a>…</p>
-          </body>
-          </html>
-          EOF
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
