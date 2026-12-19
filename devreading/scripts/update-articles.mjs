@@ -22,7 +22,7 @@ function toIso(value) {
 }
 async function frontendFocus() {
   const xml = await getText(FRONTEND_FOCUS_FEED);
-  const parsed = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_" }).parse(xml);
+  const parsed = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", processEntities: false }).parse(xml);
   const raw = parsed?.rss?.channel?.item ?? parsed?.feed?.entry ?? [];
   const items = Array.isArray(raw) ? raw : [raw];
   return items.map((item, index) => {
