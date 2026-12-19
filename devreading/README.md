@@ -1,40 +1,40 @@
 # DevReading
 
-A static Next.js reading dashboard that collects public newsletter issues from Fru.dev and Frontend Focus. No Gmail access required.
+Static newsletter reading dashboard using **vanilla HTML, CSS and JavaScript**. No React, Next.js, TypeScript, bundler, server runtime, API key or Gmail access.
 
 ## Sources
 - Frontend Focus RSS: https://cprss.s3.amazonaws.com/frontendfoc.us.xml
-- Fru.dev public API: https://newsletters.fru.dev/api/issues
+- Fru.dev public issue API: https://newsletters.fru.dev/api/issues
 
-Fru.dev supports topic filters (`engineering`, `ai`, `product`) and returns issue titles, original URLs, dates, newsletter names and topics. The collector stores metadata and links only, not article text.
+The collector reads Frontend Focus RSS and asks Fru.dev for the `engineering`, `ai` and `product` topic feeds (up to 200 issues each). It deduplicates links and writes `articles.json`. The app calculates keyword relevance and recency in the browser.
 
-## Run locally
-Requires Node.js 20+.
+## Local development
+Requires Node.js 20+ only to run the public-source collector. The website itself is static.
 
 ```bash
-npm install
-npm run update:articles
-npm run dev
+node scripts/update-articles.mjs
+node scripts/validate-site.mjs
+python3 -m http.server 8080
 ```
 
-`npm run build` refreshes `public/articles.json` before generating the static site in `out/`.
+Open http://localhost:8080.
 
 ## GitHub Pages
-The repository-level workflow `.github/workflows/devreading-pages.yml` builds and deploys the static export. It runs after changes land on `master`, once per day, or when manually dispatched. Pull requests run the build check but do not deploy.
+The workflow `.github/workflows/devreading-pages.yml` collects a current snapshot, validates the static files, uploads this directory and deploys after changes reach `master`. It also refreshes the deployed snapshot daily and supports manual runs.
 
-For this repository, the expected site URL is:
+Expected URL: https://bkaguilar.github.io/playground/
 
-https://bkaguilar.github.io/playground/
+In repository Settings → Pages, select **GitHub Actions** as the deployment source if needed. GitHub Pages publishing from a private repository requires an eligible paid plan; the published site is public even if the repository is private.
 
-In repository Settings → Pages, select **GitHub Actions** as the build and deployment source if it is not already selected.
-
-GitHub Pages is available for public repositories on GitHub Free. For private repositories, the owning account needs GitHub Pro, Team or Enterprise. The published site is public even when its source repository is private.
-
-## Ranking
-Keyword relevance and recency are calculated in the browser so that changing the interest profile immediately re-ranks the dataset. The initial result list is limited to ten articles.
+## Features
+- Top 10 ranked articles across Fru.dev and Frontend Focus.
+- Seven editable technical-interest categories.
+- Per-article matching-interest labels and match score.
+- Search, source filter and saved articles in browser local storage.
+- Source errors shown in the UI when a provider fails.
 
 ## Limitations
-- Source data refreshes daily through GitHub Actions, not on every browser refresh.
-- Fru.dev and Frontend Focus expose issue metadata and links; the app does not fetch full article text.
-- Saved articles are held in browser component state and are not persistent across reloads.
-- Public feed availability, format and terms can change.
+- Source snapshot refreshes daily, not on every page load.
+- Providers supply metadata and links, not full article bodies.
+- Saved articles are stored in local browser storage, not synchronized across devices.
+- Public source formats and availability can change.

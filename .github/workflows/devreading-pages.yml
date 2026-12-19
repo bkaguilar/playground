@@ -33,22 +33,20 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Install dependencies
+          node-version: 24
+      - name: Collect newsletter issues and validate static site
         working-directory: devreading
-        run: npm install --no-audit --no-fund
-      - name: Collect newsletter issues and build static site
-        working-directory: devreading
-        env:
-          NEXT_PUBLIC_BASE_PATH: /playground
-        run: npm run build
+        run: |
+          node scripts/update-articles.mjs
+          node scripts/validate-site.mjs
       - name: Configure Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: devreading/out
+          path: devreading
+
   deploy:
     if: github.event_name != 'pull_request'
     environment:
