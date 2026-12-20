@@ -29,8 +29,8 @@ if (!app.includes('navigator.serviceWorker.register("./sw.js")')) {
 if (!manifest.name || !manifest.start_url || !manifest.scope || manifest.display !== "standalone") {
   throw new Error("The web app manifest is missing required application metadata.");
 }
-if (worker.includes("icons")) {
-  throw new Error("Keep the no-icon PWA configuration free of icon references.");
+if (Object.prototype.hasOwnProperty.call(manifest, "icons")) {
+  throw new Error("This PWA change must not add manifest icons.");
 }
 if (/(?:from\s+["'](?:react|next)|import\s+.*(?:react|next)|_next\/|next\/dist)/i.test(html + "\n" + app)) {
   throw new Error("Framework imports or bundled assets were found; keep this project framework-free.");
