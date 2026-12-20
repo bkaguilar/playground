@@ -276,17 +276,20 @@
   if (isRunningStandalone()) {
     installButton.hidden = true;
   } else {
+    installButton.textContent = "How to install";
     installButton.addEventListener("click", async () => {
       if (!installPrompt) {
         showInstallHelp(manualInstallInstructions());
         return;
       }
 
-      installButton.disabled = true;
-      installPrompt.prompt();
-      const choice = await installPrompt.userChoice;
+      const prompt = installPrompt;
       installPrompt = null;
+      installButton.disabled = true;
+      await prompt.prompt();
+      const choice = await prompt.userChoice;
       installButton.disabled = false;
+      installButton.textContent = "How to install";
 
       if (choice && choice.outcome === "accepted") {
         showInstallHelp("DevReading was added to your device.");
@@ -299,6 +302,7 @@
   window.addEventListener("beforeinstallprompt", event => {
     event.preventDefault();
     installPrompt = event;
+    installButton.textContent = "Install app";
     installButton.hidden = false;
   });
 
