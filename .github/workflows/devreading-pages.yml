@@ -38,6 +38,8 @@ jobs:
         working-directory: devreading
         run: |
           node scripts/update-articles.mjs
+          node --check app.js
+          node --check sw.js
           node scripts/validate-site.mjs
       - name: Configure Pages
         if: github.event_name != 'pull_request'
