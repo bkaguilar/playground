@@ -1,0 +1,12 @@
+{
+  "id": "./",
+  "name": "DevReading",
+  "short_name": "DevReading",
+  "description": "A focused engineering reading list from Fru.dev's newsletter catalogue.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8faf7",
+  "theme_color": "#f8faf7",
+  "categories": ["education", "productivity"]
+}
