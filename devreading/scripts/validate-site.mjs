@@ -32,6 +32,9 @@ if (!manifest.name || !manifest.start_url || !manifest.scope || manifest.display
 if (Object.prototype.hasOwnProperty.call(manifest, "icons")) {
   throw new Error("This PWA change must not add manifest icons.");
 }
+if (!worker.includes('addEventListener("install"') || !worker.includes('addEventListener("fetch"')) {
+  throw new Error("The service worker is missing install or fetch handling.");
+}
 if (/(?:from\s+["'](?:react|next)|import\s+.*(?:react|next)|_next\/|next\/dist)/i.test(html + "\n" + app)) {
   throw new Error("Framework imports or bundled assets were found; keep this project framework-free.");
 }
