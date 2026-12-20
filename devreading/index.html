@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8faf7">
   <meta name="description" content="A focused engineering reading list from Fru.dev's newsletter catalogue.">
+  <link rel="manifest" href="./manifest.webmanifest">
   <title>DevReading — Your engineering reading list</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,9 +19,11 @@
       <a class="brand" href="./">DevReading<span>.</span></a>
       <div class="top-actions">
         <span class="privacy">No Gmail · No frameworks</span>
+        <button id="install-button" class="install" type="button">Install app</button>
         <button id="refresh-button" class="refresh" type="button">Reload articles ↻</button>
       </div>
     </header>
+    <p id="install-help" class="install-help" role="status" hidden></p>
     <section class="intro">
       <div class="eyebrow">YOUR ENGINEERING BRIEFING</div>
       <h1>Ten articles worth<br><em>your reading time.</em></h1>
