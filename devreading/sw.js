@@ -39,53 +39,22 @@ self.addEventListener("fetch", event => {
   const scopeUrl = new URL(self.registration.scope);
   if (url.origin !== scopeUrl.origin || !url.pathname.startsWith(scopeUrl.pathname)) return;
 
-  if (request.mode === "navigate") {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request);
-        if (response.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(indexUrl, response.clone());
-        }
-        return response;
-      } catch {
-        const cached = await caches.match(indexUrl);
-        return cached || Response.error();
-      }
-    })());
-    return;
-  }
-
-  if (url.pathname.endsWith("/articles.json")) {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request);
-        if (response.ok) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(articlesUrl, response.clone());
-          return response;
-        }
-      } catch {
-        // Fall back to the last snapshot stored by the service worker.
-      }
-      return (await caches.match(articlesUrl)) || Response.error();
-    })());
-    return;
-  }
-
   event.respondWith((async () => {
-    const cached = await caches.match(request);
-    if (cached) return cached;
+    const cache = await caches.open(CACHE_NAME);
+    const isArticles = url.pathname.endsWith("/articles.json");
 
     try {
       const response = await fetch(request);
       if (response.ok) {
-        const cache = await caches.open(CACHE_NAME);
-        await cache.put(request, response.clone());
+        const cacheKey = isArticles ? articlesUrl :
+          (request.mode === "navigate" ? indexUrl : request);
+        await cache.put(cacheKey, response.clone());
       }
       return response;
     } catch {
-      return Response.error();
+      const cacheKey = isArticles ? articlesUrl :
+        (request.mode === "navigate" ? indexUrl : request);
+      return (await caches.match(cacheKey)) || Response.error();
     }
   })());
 });
