@@ -26,9 +26,9 @@ Expected URL: https://bkaguilar.github.io/playground/devreading/
 In repository Settings → Pages, select **GitHub Actions** as the deployment source if needed. GitHub Pages publishing from a private repository requires an eligible paid plan; the published site is public even if the repository is private.
 
 ## Install and offline use
-DevReading is configured as a browser-installable web app (PWA). Open the site over HTTPS, then use **Install app** when the browser offers the native installation prompt. If the browser does not provide that prompt, use its menu and choose **Install app** or **Add to Home Screen**. On iPhone or iPad, use Safari's Share menu → **Add to Home Screen**.
+DevReading includes Progressive Web App (PWA) support. Open the site over HTTPS, then use **Install app** if the browser provides a native installation prompt. Otherwise, check the browser menu for **Install app** or **Add to Home Screen**. On iPhone or iPad, use Safari's Share menu → **Add to Home Screen**. Availability and standalone behavior vary by browser.
 
-No custom app icon files are included. Browsers that require manifest icons for their automatic install prompt may not show that prompt; use the browser's manual installation option where supported. The browser may use a generic icon.
+No custom app icon files are included by design. Browsers that require manifest icons may not offer native installation or a dedicated app entry. Manual home-screen shortcuts may still be available, and the browser may assign a generic icon.
 
 After the first successful visit, the service worker caches the app shell and article snapshot. The app can then reopen offline with that cached snapshot. External article links and web fonts still require an internet connection. Saved articles and browser data remain local to each browser profile.
 
