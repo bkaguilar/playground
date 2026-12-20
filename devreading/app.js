@@ -243,3 +243,82 @@
   renderChips();
   loadArticles();
 })();
+
+
+(() => {
+  "use strict";
+
+  const installButton = document.querySelector("#install-button");
+  const installHelp = document.querySelector("#install-help");
+  let installPrompt = null;
+
+  function showInstallHelp(message) {
+    installHelp.textContent = message;
+    installHelp.hidden = false;
+  }
+
+  function isRunningStandalone() {
+    return window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+  }
+
+  function manualInstallInstructions() {
+    const ua = navigator.userAgent || "";
+    const isAppleMobile = /iPhone|iPad|iPod/i.test(ua);
+
+    if (isAppleMobile) {
+      return "To add DevReading to your device, open the Share menu and choose “Add to Home Screen”. Keep “Open as Web App” enabled when that option is shown.";
+    }
+
+    return "Open your browser menu and look for “Install app”, “Install DevReading”, or “Add to Home screen”. The exact option depends on your browser. This app has no custom icon; the browser may generate a generic one.";
+  }
+
+  if (isRunningStandalone()) {
+    installButton.hidden = true;
+  } else {
+    installButton.addEventListener("click", async () => {
+      if (!installPrompt) {
+        showInstallHelp(manualInstallInstructions());
+        return;
+      }
+
+      installButton.disabled = true;
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      installPrompt = null;
+      installButton.disabled = false;
+
+      if (choice && choice.outcome === "accepted") {
+        showInstallHelp("DevReading was added to your device.");
+      } else {
+        showInstallHelp("Installation was dismissed. You can try again from your browser menu.");
+      }
+    });
+  }
+
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    installPrompt = event;
+    installButton.hidden = false;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    installButton.hidden = true;
+    showInstallHelp("DevReading was installed.");
+  });
+
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js")
+        .then(registration => {
+          registration.update().catch(() => {});
+        })
+        .catch(error => {
+          console.warn("Service worker registration failed:", error);
+        });
+    });
+  } else {
+    showInstallHelp("Offline support requires a browser with service worker support on HTTPS or localhost.");
+  }
+})();
