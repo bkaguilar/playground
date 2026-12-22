@@ -12,7 +12,8 @@ on:
       - "devreading/**"
       - ".github/workflows/devreading-pages.yml"
   schedule:
-    - cron: "15 13 * * *"
+    - cron: "17 0 * * *"
+      timezone: "Europe/Madrid"
   workflow_dispatch:
 
 permissions:
