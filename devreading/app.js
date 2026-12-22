@@ -85,13 +85,16 @@
     }
 
     const coverage = state.interests.length ? matched.length / state.interests.length : 0;
-    const ageDays = article.publishedAt
-      ? Math.max(0, (Date.now() - new Date(article.publishedAt).getTime()) / 86400000)
+    const publishedTimestamp = Date.parse(article.publishedAt || "");
+    const ageDays = Number.isFinite(publishedTimestamp)
+      ? Math.max(0, (Date.now() - publishedTimestamp) / 86400000)
       : 45;
-    const freshness = Math.max(0, 1 - ageDays / 90);
+    const freshness = Math.max(0, 1 - ageDays / 45);
     const relevance = points ? Math.min(1, points / Math.max(5, state.interests.length * 1.4)) : 0;
+    const score = Math.round(Math.min(100, relevance * 90 + coverage * 10));
     return {
-      score: Math.round(Math.min(100, relevance * 82 + coverage * 8 + freshness * 10)),
+      score,
+      rankScore: score * 0.65 + freshness * 35,
       matched
     };
   }
@@ -101,7 +104,7 @@
       .map(article => ({ ...article, ...scoreArticle(article) }))
       .filter(article => state.interests.length === 0 || article.score > 0)
       .sort((a, b) =>
-        b.score - a.score ||
+        b.rankScore - a.rankScore ||
         (Date.parse(b.publishedAt || "") || 0) - (Date.parse(a.publishedAt || "") || 0)
       );
   }
