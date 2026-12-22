@@ -68,5 +68,8 @@ const dataset = {
 };
 
 await fs.writeFile("articles.json", JSON.stringify(dataset, null, 2) + "\n", "utf8");
+const latestPublishedAt = dataset.articles.find(article => article.publishedAt)?.publishedAt ?? null;
 console.log(`Collected ${dataset.totalCollected} unique issues from Fru.dev.`);
+console.log(`Snapshot generated at: ${dataset.generatedAt}`);
+console.log(`Newest published issue: ${latestPublishedAt ?? "date unavailable"}`);
 if (sourceErrors.length) console.warn(sourceErrors.join("\n"));
