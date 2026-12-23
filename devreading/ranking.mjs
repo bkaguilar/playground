@@ -39,6 +39,8 @@ export const INTEREST_TERMS = {
   ]
 };
 
+// These weights are explicit editorial rules, not probabilities. They can be
+// calibrated later against a manually reviewed sample of articles.
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FRESHNESS_WINDOW_DAYS = 45;
 
@@ -66,12 +68,16 @@ function evidenceScore(matches, base, increment, maximum) {
 function scoreInterest(article, terms) {
   const titleMatches = findTermMatches(article.title, terms);
   const descriptionMatches = findTermMatches(article.description, terms);
+  // feedTopic (engineering / ai / product) is intentionally excluded:
+  // it describes which Fru.dev endpoint returned the issue, not its subject.
   const topicText = [
     article.topic,
     ...(Array.isArray(article.tags) ? article.tags : [])
   ].join(" ");
   const topicMatches = findTermMatches(topicText, terms);
 
+  // Article titles are the strongest available evidence; descriptions are
+  // next; publisher-supplied topic/category labels are weaker evidence.
   const titleScore = evidenceScore(titleMatches, 75, 12, 100);
   const descriptionScore = evidenceScore(descriptionMatches, 65, 10, 90);
   const topicScore = evidenceScore(topicMatches, 55, 5, 70);
@@ -94,6 +100,8 @@ export function scoreArticle(article, interests = DEFAULT_INTERESTS, now = Date.
     if (result.score > 0) matched.push(interest);
   }
 
+  // Relevance is the best match to any selected interest. One interest should
+  // be sufficient; the user should not need an article to match every topic.
   const relevance = interests.length
     ? Math.max(0, ...Object.values(interestScores))
     : 0;
@@ -102,6 +110,8 @@ export function scoreArticle(article, interests = DEFAULT_INTERESTS, now = Date.
   const ageDays = Number.isFinite(publishedTimestamp)
     ? Math.max(0, (now - publishedTimestamp) / DAY_MS)
     : Infinity;
+  // Freshness is independent of relevance. Missing dates receive 0 freshness
+  // and do not receive an invented publication date.
   const freshness = Number.isFinite(ageDays)
     ? Math.max(0, 100 * (1 - ageDays / FRESHNESS_WINDOW_DAYS))
     : 0;
@@ -121,6 +131,8 @@ export function rankArticles(articles, interests = DEFAULT_INTERESTS, now = Date
   return articles
     .map(article => scoreArticle(article, interests, now))
     .filter(article => interests.length === 0 || article.score > 0)
+    // Lexicographic ordering keeps fresh but irrelevant articles below
+    // relevant articles. Freshness only breaks relevance/coverage ties.
     .sort((a, b) =>
       b.relevance - a.relevance ||
       b.coverage - a.coverage ||
