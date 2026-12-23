@@ -1,9 +1,11 @@
 import fs from "node:fs/promises";
 
 const FRU_API = "https://newsletters.fru.dev/api";
-// These are Fru.dev's public issue topics. Keeping the topic list explicit
-// makes the scope of the daily collection reproducible.
-const TOPICS = ["engineering", "ai", "research", "data", "chips", "product"];
+// Keep this list aligned with Fru.dev's documented /api/issues topic enum.
+const TOPICS = [
+  "ai", "research", "data", "engineering",
+  "chips", "business", "product", "policy"
+];
 const PAGE_SIZE = 200;
 
 function firstText(...values) {
@@ -34,8 +36,7 @@ async function fetchJson(url) {
 }
 
 async function fetchNewsletterCatalogue() {
-  const firstUrl = `${FRU_API}/newsletters?limit=${PAGE_SIZE}&offset=0`;
-  const firstPage = await fetchJson(firstUrl);
+  const firstPage = await fetchJson(`${FRU_API}/newsletters?limit=${PAGE_SIZE}&offset=0`);
   if (!Array.isArray(firstPage.newsletters)) {
     throw new Error("Fru.dev returned an invalid newsletters catalogue.");
   }
@@ -58,46 +59,52 @@ async function fetchNewsletterCatalogue() {
 }
 
 async function fetchIssues(topic, newsletters) {
-  const url = `${FRU_API}/issues?topic=${encodeURIComponent(topic)}&limit=${PAGE_SIZE}`;
-  const payload = await fetchJson(url);
-  if (!Array.isArray(payload.issues)) {
-    throw new Error(`Fru.dev returned an invalid issues response for topic "${topic}".`);
-  }
-
-  return payload.issues.map(issue => {
-    if (!issue.title || !issue.url || !/^https?:\/\//i.test(issue.url)) return null;
-
-    let publishedAt = null;
-    if (issue.date) {
-      const parsed = new Date(issue.date);
-      if (!Number.isNaN(parsed.getTime())) publishedAt = parsed.toISOString();
+  const collected = [];
+  for (let offset = 0; offset < 100000; offset += PAGE_SIZE) {
+    const url = `${FRU_API}/issues?topic=${encodeURIComponent(topic)}&limit=${PAGE_SIZE}&offset=${offset}`;
+    const payload = await fetchJson(url);
+    if (!Array.isArray(payload.issues)) {
+      throw new Error(`Fru.dev returned an invalid issues response for topic "${topic}".`);
     }
 
-    const newsletterSlug = firstText(issue.newsletter);
-    const newsletter = newsletterSlug ? newsletters.get(newsletterSlug) : null;
-    const sourceTopic = firstText(issue.topic);
-    const newsletterTopics = uniqueLabels(newsletter?.topics);
-    const author = firstText(issue.author, newsletter?.author, newsletter?.publisher);
+    for (const issue of payload.issues) {
+      if (!issue.title || !issue.url || !/^https?:\/\//i.test(issue.url)) continue;
 
-    return {
-      id: `fru-${issue.url}`,
-      title: String(issue.title).trim(),
-      url: issue.url,
-      source: "Fru.dev",
-      newsletterSlug,
-      newsletter: firstText(newsletter?.name) || newsletterSlug || "Unknown newsletter",
-      author,
-      publishedAt,
-      topic: sourceTopic,
-      feedTopic: topic,
-      tags: uniqueLabels(issue.tags, issue.categories, issue.category),
-      newsletterTopics,
-      newsletterPlatform: firstText(newsletter?.platform),
-      newsletterAccess: firstText(newsletter?.access),
-      newsletterStatus: firstText(newsletter?.status),
-      newsletterPerMonth: Number.isFinite(newsletter?.perMonth) ? newsletter.perMonth : null
-    };
-  }).filter(Boolean);
+      let publishedAt = null;
+      if (issue.date) {
+        const parsed = new Date(issue.date);
+        if (!Number.isNaN(parsed.getTime())) publishedAt = parsed.toISOString();
+      }
+
+      const newsletterSlug = firstText(issue.newsletter);
+      const newsletter = newsletterSlug ? newsletters.get(newsletterSlug) : null;
+      const newsletterTopics = uniqueLabels(newsletter?.topics);
+
+      collected.push({
+        id: `fru-${issue.url}`,
+        title: String(issue.title).trim(),
+        url: issue.url,
+        source: "Fru.dev",
+        newsletterSlug,
+        newsletter: firstText(newsletter?.name) || newsletterSlug || "Unknown newsletter",
+        author: firstText(issue.author, newsletter?.author),
+        publishedAt,
+        topic: firstText(issue.topic) || topic,
+        feedTopics: [topic],
+        newsletterTopics,
+        newsletterPlatform: firstText(newsletter?.platform),
+        newsletterAccess: firstText(newsletter?.access),
+        newsletterStatus: firstText(newsletter?.status),
+        newsletterPerMonth: Number.isFinite(newsletter?.perMonth) ? newsletter.perMonth : null,
+        newsletterLastIssue: firstText(newsletter?.lastIssue),
+        newsletterSubscribe: firstText(newsletter?.subscribe)
+      });
+    }
+
+    if (payload.issues.length < PAGE_SIZE) break;
+  }
+  console.log(`Fru.dev topic "${topic}": ${collected.length} issues`);
+  return collected;
 }
 
 const sourceErrors = [];
@@ -133,19 +140,20 @@ for (const article of articles) {
     continue;
   }
 
-  // A single issue can appear in more than one topic response. Merge metadata
-  // instead of silently discarding the additional classification.
-  existing.tags = uniqueLabels(existing.tags, article.tags);
+  // The same issue can be returned by more than one topic query.
+  existing.feedTopics = uniqueLabels(existing.feedTopics, article.feedTopics);
   existing.newsletterTopics = uniqueLabels(existing.newsletterTopics, article.newsletterTopics);
   if (!existing.topic && article.topic) existing.topic = article.topic;
-  existing.feedTopics = uniqueLabels(existing.feedTopics || existing.feedTopic, article.feedTopic);
+  if (!existing.author && article.author) existing.author = article.author;
+  if (existing.newsletterPerMonth == null && article.newsletterPerMonth != null) {
+    existing.newsletterPerMonth = article.newsletterPerMonth;
+  }
 }
 
-const normalizedArticles = [...unique.values()].map(article => {
-  const feedTopics = uniqueLabels(article.feedTopics || article.feedTopic);
-  const { feedTopic, ...rest } = article;
-  return { ...rest, feedTopics };
-});
+const normalizedArticles = [...unique.values()].map(article => ({
+  ...article,
+  feedTopics: uniqueLabels(article.feedTopics)
+}));
 
 const dataset = {
   generatedAt: new Date().toISOString(),
@@ -158,14 +166,12 @@ const dataset = {
 
 await fs.writeFile("articles.json", JSON.stringify(dataset, null, 2) + "\n", "utf8");
 const latestPublishedAt = dataset.articles.find(article => article.publishedAt)?.publishedAt ?? null;
-const articlesWithNewsletterDetails = dataset.articles.filter(article =>
-  article.newsletterSlug && (article.newsletterPlatform || article.newsletterTopics.length)
-).length;
-const articlesWithIssueTopics = dataset.articles.filter(article => article.topic || article.tags.length).length;
+const articlesWithNewsletterTopics = dataset.articles.filter(article => article.newsletterTopics.length).length;
+const articlesWithIssueTopics = dataset.articles.filter(article => article.topic).length;
 
 console.log(`Collected ${dataset.totalCollected} unique issues from Fru.dev.`);
 console.log(`Snapshot generated at: ${dataset.generatedAt}`);
 console.log(`Newest published issue: ${latestPublishedAt ?? "date unavailable"}`);
-console.log(`Issues with newsletter catalogue metadata: ${articlesWithNewsletterDetails}`);
-console.log(`Issues with issue-level topic/category metadata: ${articlesWithIssueTopics}`);
+console.log(`Issues with newsletter topic metadata: ${articlesWithNewsletterTopics}`);
+console.log(`Issues with issue-level topic metadata: ${articlesWithIssueTopics}`);
 if (sourceErrors.length) console.warn(sourceErrors.join("\n"));
