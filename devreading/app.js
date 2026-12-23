@@ -78,21 +78,44 @@ import { DEFAULT_INTERESTS, rankArticles } from "./ranking.mjs";
           article.description || "",
           article.topic || "",
           (article.tags || []).join(" "),
+          (article.newsletterTopics || []).join(" "),
+          (article.feedTopics || []).join(" "),
           article.author || "",
-          article.newsletter || ""
+          article.newsletter || "",
+          article.newsletterPlatform || "",
+          article.newsletterAccess || "",
+          article.newsletterStatus || ""
         ].join(" ").toLowerCase();
         return searchable.includes(query);
       })
       .slice(0, 10);
 
     el.list.innerHTML = items.map((article, index) => {
-      const matches = Object.entries(article.interestScores)
+      const interestEntries = Object.entries(article.interestScores)
         .filter(([, score]) => score > 0)
-        .sort((a, b) => b[1] - a[1])
+        .sort((a, b) => b[1] - a[1]);
+      const directMatches = interestEntries
+        .filter(([interest]) => {
+          const evidence = article.evidence[interest];
+          return evidence.titleMatches.length || evidence.descriptionMatches.length;
+        })
         .slice(0, 3)
+        .map(([interest, score]) => {
+          const evidence = article.evidence[interest];
+          const source = evidence.titleMatches.length ? "Title" : "Description";
+          return `<span title="${source} match: ${score}/100">${escapeHtml(interest)} · ${source} · ${score}</span>`;
+        });
+      const topicMatches = interestEntries
+        .filter(([interest]) => {
+          const evidence = article.evidence[interest];
+          return !evidence.titleMatches.length && !evidence.descriptionMatches.length;
+        })
+        .slice(0, 2)
         .map(([interest, score]) =>
-          `<span title="Per-interest relevance score">${escapeHtml(interest)} · ${score}</span>`
-        ).join("");
+          `<span class="topic-match" title="Broad topic metadata: ${score}/100">${escapeHtml(interest)} · Topic · ${score}</span>`
+        );
+      const matches = [...directMatches, ...topicMatches].join("");
+
       const saved = state.saved.includes(article.id);
       const newsletter = article.newsletter
         ? `<span>${escapeHtml(article.newsletter)}</span><i>·</i>`
