@@ -10,44 +10,53 @@ export const DEFAULT_INTERESTS = [
 
 export const INTEREST_TERMS = {
   "Frontend architecture and system design": [
-    "architecture", "system design", "frontend architecture", "micro frontend",
-    "state management", "scalability", "design pattern", "modular"
+    "architecture", "software architecture", "system design",
+    "frontend architecture", "front end", "frontend", "micro frontend",
+    "state management", "scalability", "design pattern",
+    "component architecture", "distributed systems"
   ],
   "React, TypeScript and JavaScript": [
-    "react", "typescript", "javascript", "ecmascript", "next.js", "node.js",
-    "component", "hook"
+    "react", "react native", "typescript", "javascript", "ecmascript",
+    "next.js", "node.js", "component", "components", "hook", "hooks",
+    "vue", "angular", "svelte", "vite", "deno", "bun", "web framework"
   ],
   "CSS, HTML and browser technologies": [
-    "css", "html", "browser", "web platform", "dom", "web api", "webgl",
-    "accessibility"
+    "css", "html", "browser", "web platform", "dom", "web api",
+    "webgl", "accessibility", "web components", "css grid", "flexbox",
+    "responsive design", "service worker", "browser engine"
   ],
   "Web performance and optimization": [
-    "performance", "optimization", "latency", "core web vitals", "loading",
-    "rendering", "bundle", "caching"
+    "performance", "optimization", "latency", "core web vitals",
+    "loading", "rendering", "bundle", "bundling", "caching",
+    "inp", "lcp", "cls", "web performance", "memory usage"
   ],
   "AI-assisted software engineering": [
-    "artificial intelligence", "ai", "agent", "llm", "copilot",
-    "coding assistant", "prompt", "machine learning", "generative ai"
+    "artificial intelligence", "openai", "chatgpt", "claude",
+    "generative ai", "ai", "agent", "agents", "agentic", "llm", "llms",
+    "copilot", "cursor", "coding assistant", "coding agent",
+    "prompt engineering", "machine learning"
   ],
   "UX, UI engineering and design systems": [
     "ux", "ui", "design system", "user interface", "typography",
-    "interaction", "visual design", "component library"
+    "interaction", "visual design", "component library",
+    "design engineering", "user experience", "product design"
   ],
   "Developer tools and productivity": [
     "developer tools", "tooling", "workflow", "productivity", "ide",
-    "testing", "debugging", "build tool", "github", "developer experience"
+    "testing", "debugging", "build tool", "github", "developer experience",
+    "devex", "ci cd", "terminal", "code editor", "command line"
   ]
 };
 
-// Fru.dev issue topic values are broad. These mappings are weak context only;
-// a title match is required for a high relevance score.
+// Fru.dev issue topics are broad classifications, not article-level summaries.
+// They are intentionally weaker than direct matches against issue titles.
 export const INTEREST_TOPICS = {
   "Frontend architecture and system design": ["engineering"],
   "React, TypeScript and JavaScript": ["engineering"],
   "CSS, HTML and browser technologies": ["engineering"],
   "Web performance and optimization": ["engineering"],
   "AI-assisted software engineering": ["ai", "research"],
-  "UX, UI engineering and design systems": ["product", "engineering"],
+  "UX, UI engineering and design systems": ["product"],
   "Developer tools and productivity": ["engineering", "data"]
 };
 
@@ -78,8 +87,8 @@ function canonicalTopic(value) {
   return TOPIC_ALIASES.get(normalized) || normalized;
 }
 
-function findTermMatches(text, terms) {
-  const normalizedText = ` ${normalizeText(text)} `;
+function findTermMatches(value, terms) {
+  const normalizedText = ` ${normalizeText(value)} `;
   return terms.filter(term => {
     const normalizedTerm = normalizeText(term);
     return normalizedTerm && normalizedText.includes(` ${normalizedTerm} `);
@@ -91,23 +100,26 @@ function evidenceScore(matches, base, increment, maximum) {
   return Math.min(maximum, base + (matches.length - 1) * increment);
 }
 
+function asTopicList(value) {
+  if (Array.isArray(value)) return value.map(canonicalTopic);
+  return value ? [canonicalTopic(value)] : [];
+}
+
 function scoreInterest(article, interest) {
   const terms = INTEREST_TERMS[interest] || [interest];
   const titleMatches = findTermMatches(article.title, terms);
-  // Fru.dev currently supplies issue titles, dates, links and topic labels.
-  // This also supports publisher-authored descriptions if the source adds them.
+  // Fru.dev does not provide issue summaries or full article text. This
+  // optional field is supported only if a source later supplies a description.
   const descriptionMatches = findTermMatches(article.description, terms);
   const targetTopics = INTEREST_TOPICS[interest] || [];
   const issueTopic = canonicalTopic(article.topic);
   const issueTopicMatch = Boolean(issueTopic && targetTopics.includes(issueTopic));
-  const newsletterTopics = Array.isArray(article.newsletterTopics)
-    ? article.newsletterTopics.map(canonicalTopic)
-    : [];
+  const newsletterTopics = asTopicList(article.newsletterTopics);
   const newsletterTopicMatch = targetTopics.some(topic => newsletterTopics.includes(topic));
 
-  // Editorial weights (not probabilities): title 80-100, optional description
-  // 70-90, issue topic 42, newsletter topic 25. Broad classifications alone
-  // therefore cannot score as highly as a direct match in the article title.
+  // Editorial weights, not probabilities:
+  // title 80-100, optional description 70-90, issue topic 42,
+  // newsletter topic 25. Direct issue-title evidence wins over broad metadata.
   const titleScore = evidenceScore(titleMatches, 80, 10, 100);
   const descriptionScore = evidenceScore(descriptionMatches, 70, 8, 90);
   const issueTopicScore = issueTopicMatch ? 42 : 0;
@@ -133,12 +145,15 @@ export function scoreArticle(article, interests = DEFAULT_INTERESTS, now = Date.
     const result = scoreInterest(article, interest);
     interestScores[interest] = result.score;
     evidence[interest] = result;
-    if (result.titleMatches.length || result.descriptionMatches.length) matched.push(interest);
-    else if (result.issueTopicMatch || result.newsletterTopicMatch) topicMatched.push(interest);
+    if (result.titleMatches.length || result.descriptionMatches.length) {
+      matched.push(interest);
+    } else if (result.issueTopicMatch || result.newsletterTopicMatch) {
+      topicMatched.push(interest);
+    }
   }
 
-  // A strong match to any one interest is sufficient. Coverage counts direct
-  // matches only, so a broad feed category cannot pretend to match many topics.
+  // A strong match to any one selected interest is sufficient. Coverage counts
+  // direct matches only; broad publisher categories do not inflate coverage.
   const relevance = interests.length
     ? Math.max(0, ...Object.values(interestScores))
     : 0;
@@ -169,7 +184,7 @@ export function rankArticles(articles, interests = DEFAULT_INTERESTS, now = Date
   return articles
     .map(article => scoreArticle(article, interests, now))
     .filter(article => interests.length === 0 || article.score > 0)
-    // Relevance is primary. Coverage and freshness break relevance ties.
+    // Relevance is primary. Direct-interest coverage and freshness break ties.
     .sort((a, b) =>
       b.relevance - a.relevance ||
       b.coverage - a.coverage ||
