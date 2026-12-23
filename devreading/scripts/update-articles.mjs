@@ -3,6 +3,25 @@ import fs from "node:fs/promises";
 const FRU_API = "https://newsletters.fru.dev/api";
 const TOPICS = ["engineering", "ai", "product"];
 
+function collectLabels(...values) {
+  const labels = [];
+  for (const value of values.flat(Infinity)) {
+    const label = typeof value === "string"
+      ? value.trim()
+      : value && typeof value === "object"
+        ? String(value.name || value.label || value.value || "").trim()
+        : "";
+    if (label && !labels.some(existing => existing.toLowerCase() === label.toLowerCase())) {
+      labels.push(label);
+    }
+  }
+  return labels;
+}
+
+function firstText(...values) {
+  return values.find(value => typeof value === "string" && value.trim())?.trim() || null;
+}
+
 async function fetchIssues(topic) {
   const url = `${FRU_API}/issues?topic=${encodeURIComponent(topic)}&limit=200`;
   const response = await fetch(url, {
@@ -24,16 +43,20 @@ async function fetchIssues(topic) {
       if (!Number.isNaN(parsed.getTime())) publishedAt = parsed.toISOString();
     }
 
+    const description = firstText(issue.description, issue.excerpt, issue.summary);
+    const tags = collectLabels(issue.categories, issue.category, issue.tags);
+
     return {
       id: `fru-${issue.url}`,
       title: String(issue.title).trim(),
       url: issue.url,
       source: "Fru.dev",
-      newsletter: issue.newsletter || "Unknown newsletter",
-      author: issue.author || null,
+      newsletter: firstText(issue.newsletter) || "Unknown newsletter",
+      author: firstText(issue.author),
       publishedAt,
-      summary: `Newsletter: ${issue.newsletter || "Unknown"}. Topic: ${issue.topic || topic}.`,
-      tags: [issue.topic || topic, issue.newsletter].filter(Boolean)
+      topic: firstText(issue.topic) || topic,
+      tags,
+      ...(description ? { description } : {})
     };
   }).filter(Boolean);
 }
@@ -69,7 +92,11 @@ const dataset = {
 
 await fs.writeFile("articles.json", JSON.stringify(dataset, null, 2) + "\n", "utf8");
 const latestPublishedAt = dataset.articles.find(article => article.publishedAt)?.publishedAt ?? null;
+const articlesWithTags = dataset.articles.filter(article => article.tags.length).length;
+const articlesWithDescriptions = dataset.articles.filter(article => article.description).length;
 console.log(`Collected ${dataset.totalCollected} unique issues from Fru.dev.`);
 console.log(`Snapshot generated at: ${dataset.generatedAt}`);
 console.log(`Newest published issue: ${latestPublishedAt ?? "date unavailable"}`);
+console.log(`Issues with source topic/category labels: ${articlesWithTags}`);
+console.log(`Issues with optional source descriptions: ${articlesWithDescriptions}`);
 if (sourceErrors.length) console.warn(sourceErrors.join("\n"));
