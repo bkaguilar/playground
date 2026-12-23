@@ -1,23 +1,8 @@
+import { DEFAULT_INTERESTS, rankArticles } from "./ranking.mjs";
+
 (() => {
   "use strict";
-  const INTERESTS = [
-    "Frontend architecture and system design",
-    "React, TypeScript and JavaScript",
-    "CSS, HTML and browser technologies",
-    "Web performance and optimization",
-    "AI-assisted software engineering",
-    "UX, UI engineering and design systems",
-    "Developer tools and productivity"
-  ];
-  const TERMS = {
-    "Frontend architecture and system design": ["architecture","system design","frontend architecture","micro frontend","state management","scalability","design pattern","modular"],
-    "React, TypeScript and JavaScript": ["react","typescript","javascript","ecmascript","next.js","node.js","component","hook"],
-    "CSS, HTML and browser technologies": ["css","html","browser","web platform","dom","web api","webgl","accessibility"],
-    "Web performance and optimization": ["performance","optimization","latency","core web vitals","loading","rendering","bundle","caching"],
-    "AI-assisted software engineering": ["ai","agent","llm","copilot","coding assistant","prompt","model","automated coding"],
-    "UX, UI engineering and design systems": ["ux","ui","design system","user interface","typography","interaction","visual design","component library"],
-    "Developer tools and productivity": ["developer tools","tooling","workflow","productivity","ide","testing","debugging","build tool","github"]
-  };
+  const INTERESTS = DEFAULT_INTERESTS;
   const STORAGE_KEY = "devreading:saved:v1";
   const state = {
     interests: [...INTERESTS],
@@ -62,51 +47,8 @@
     })[character]);
   }
 
-  function scoreArticle(article) {
-    const title = String(article.title || "").toLowerCase();
-    const text = [
-      title,
-      article.summary || "",
-      (article.tags || []).join(" "),
-      article.author || "",
-      article.newsletter || ""
-    ].join(" ").toLowerCase();
-
-    const matched = [];
-    let points = 0;
-    for (const interest of state.interests) {
-      const terms = TERMS[interest] || [interest.toLowerCase()];
-      const hits = terms.filter(term => text.includes(term));
-      if (hits.length) {
-        matched.push(interest);
-        points += Math.min(hits.length, 3) * 1.5;
-        if (terms.some(term => title.includes(term))) points += 2;
-      }
-    }
-
-    const coverage = state.interests.length ? matched.length / state.interests.length : 0;
-    const publishedTimestamp = Date.parse(article.publishedAt || "");
-    const ageDays = Number.isFinite(publishedTimestamp)
-      ? Math.max(0, (Date.now() - publishedTimestamp) / 86400000)
-      : 45;
-    const freshness = Math.max(0, 1 - ageDays / 45);
-    const relevance = points ? Math.min(1, points / Math.max(5, state.interests.length * 1.4)) : 0;
-    const score = Math.round(Math.min(100, relevance * 90 + coverage * 10));
-    return {
-      score,
-      rankScore: score * 0.65 + freshness * 35,
-      matched
-    };
-  }
-
   function rankedArticles() {
-    return state.articles
-      .map(article => ({ ...article, ...scoreArticle(article) }))
-      .filter(article => state.interests.length === 0 || article.score > 0)
-      .sort((a, b) =>
-        b.rankScore - a.rankScore ||
-        (Date.parse(b.publishedAt || "") || 0) - (Date.parse(a.publishedAt || "") || 0)
-      );
+    return rankArticles(state.articles, state.interests);
   }
 
   function renderChips() {
@@ -133,7 +75,8 @@
       .filter(article => {
         const searchable = [
           article.title,
-          article.summary,
+          article.description || "",
+          article.topic || "",
           (article.tags || []).join(" "),
           article.author || "",
           article.newsletter || ""
@@ -143,25 +86,37 @@
       .slice(0, 10);
 
     el.list.innerHTML = items.map((article, index) => {
-      const tags = article.matched.slice(0, 3)
-        .map(tag => `<span>${escapeHtml(tag)}</span>`).join("");
+      const matches = Object.entries(article.interestScores)
+        .filter(([, score]) => score > 0)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([interest, score]) =>
+          `<span title="Per-interest relevance score">${escapeHtml(interest)} · ${score}</span>`
+        ).join("");
       const saved = state.saved.includes(article.id);
       const newsletter = article.newsletter
         ? `<span>${escapeHtml(article.newsletter)}</span><i>·</i>`
+        : "";
+      const topic = article.topic
+        ? `<span>${escapeHtml(article.topic)}</span><i>·</i>`
         : "";
 
       return `<article class="article">
         <div class="rank">${String(index + 1).padStart(2, "0")}</div>
         <div class="article-main">
-          <div class="article-meta"><span class="source">Fru.dev</span><i>·</i>${newsletter}<span>${escapeHtml(formatDate(article.publishedAt))}</span></div>
+          <div class="article-meta"><span class="source">Fru.dev</span><i>·</i>${newsletter}${topic}<span>${escapeHtml(formatDate(article.publishedAt))}</span></div>
           <h3><a href="${escapeHtml(article.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(article.title)} ↗</a></h3>
-          ${article.summary ? `<p>${escapeHtml(article.summary)}</p>` : ""}
+          ${article.description ? `<p>${escapeHtml(article.description)}</p>` : ""}
           <div class="article-foot">
-            <div class="tags">${tags}</div>
+            <div class="tags">${matches || "<span>No selected-interest match details</span>"}</div>
             <button class="save${saved ? " is-saved" : ""}" type="button" data-save-id="${escapeHtml(article.id)}" aria-pressed="${saved}">${saved ? "Saved ✓" : "Save for later"}</button>
           </div>
         </div>
-        <div class="score"><strong>${article.score}</strong><span>MATCH</span></div>
+        <div class="score">
+          <strong>${article.relevance}</strong>
+          <span>RELEVANCE</span>
+          <small>Freshness ${article.freshness}</small>
+        </div>
       </article>`;
     }).join("");
 
@@ -195,9 +150,14 @@
       state.generatedAt = data.generatedAt || null;
 
       el.count.textContent = state.articles.length + " issues collected";
-      el.updated.textContent = state.generatedAt
-        ? "Dataset updated: " + new Date(state.generatedAt).toLocaleString() + " · Snapshot generated daily."
-        : "Dataset date unavailable.";
+      const newest = state.articles.reduce((latest, article) => {
+        const timestamp = Date.parse(article.publishedAt || "");
+        return Number.isFinite(timestamp) ? Math.max(latest, timestamp) : latest;
+      }, 0);
+      const newestLabel = newest ? formatDate(new Date(newest).toISOString()) : "date unavailable";
+      el.updated.textContent = (state.generatedAt
+        ? "Snapshot generated: " + new Date(state.generatedAt).toLocaleString()
+        : "Snapshot date unavailable") + " · Newest issue: " + newestLabel;
       renderWarnings();
       renderChips();
       renderArticles();
