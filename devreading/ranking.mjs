@@ -39,8 +39,8 @@ export const INTEREST_TERMS = {
   ]
 };
 
-// Fru.dev issue topics are broad categories. They provide useful context, but
-// are intentionally weaker than a match in the article title.
+// Fru.dev issue topic values are broad. These mappings are weak context only;
+// a title match is required for a high relevance score.
 export const INTEREST_TOPICS = {
   "Frontend architecture and system design": ["engineering"],
   "React, TypeScript and JavaScript": ["engineering"],
@@ -51,6 +51,17 @@ export const INTEREST_TOPICS = {
   "Developer tools and productivity": ["engineering", "data"]
 };
 
+const TOPIC_ALIASES = new Map([
+  ["ai and agents", "ai"],
+  ["ai research", "research"],
+  ["data engineering", "data"],
+  ["software engineering", "engineering"],
+  ["chips and infrastructure", "chips"],
+  ["tech business and strategy", "business"],
+  ["product and growth", "product"],
+  ["policy and society", "policy"]
+]);
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FRESHNESS_WINDOW_DAYS = 45;
 
@@ -60,6 +71,11 @@ function normalizeText(value) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+}
+
+function canonicalTopic(value) {
+  const normalized = normalizeText(value);
+  return TOPIC_ALIASES.get(normalized) || normalized;
 }
 
 function findTermMatches(text, terms) {
@@ -78,22 +94,24 @@ function evidenceScore(matches, base, increment, maximum) {
 function scoreInterest(article, interest) {
   const terms = INTEREST_TERMS[interest] || [interest];
   const titleMatches = findTermMatches(article.title, terms);
+  // Fru.dev currently supplies issue titles, dates, links and topic labels.
+  // This also supports publisher-authored descriptions if the source adds them.
   const descriptionMatches = findTermMatches(article.description, terms);
-  const issueTopic = normalizeText(article.topic);
-  const issueTopicMatch = Boolean(issueTopic && (INTEREST_TOPICS[interest] || []).includes(issueTopic));
+  const targetTopics = INTEREST_TOPICS[interest] || [];
+  const issueTopic = canonicalTopic(article.topic);
+  const issueTopicMatch = Boolean(issueTopic && targetTopics.includes(issueTopic));
   const newsletterTopics = Array.isArray(article.newsletterTopics)
-    ? article.newsletterTopics.map(normalizeText)
+    ? article.newsletterTopics.map(canonicalTopic)
     : [];
-  const newsletterTopicMatch = (INTEREST_TOPICS[interest] || [])
-    .some(topic => newsletterTopics.includes(topic));
+  const newsletterTopicMatch = targetTopics.some(topic => newsletterTopics.includes(topic));
 
-  // Evidence weights are explicit editorial rules, not probabilities:
-  // title 80+, optional publisher-authored description 70+, issue topic 55,
-  // and newsletter-level topics 35 (publisher context is weakest).
+  // Editorial weights (not probabilities): title 80-100, optional description
+  // 70-90, issue topic 42, newsletter topic 25. Broad classifications alone
+  // therefore cannot score as highly as a direct match in the article title.
   const titleScore = evidenceScore(titleMatches, 80, 10, 100);
   const descriptionScore = evidenceScore(descriptionMatches, 70, 8, 90);
-  const issueTopicScore = issueTopicMatch ? 55 : 0;
-  const newsletterTopicScore = newsletterTopicMatch ? 35 : 0;
+  const issueTopicScore = issueTopicMatch ? 42 : 0;
+  const newsletterTopicScore = newsletterTopicMatch ? 25 : 0;
   const score = Math.max(titleScore, descriptionScore, issueTopicScore, newsletterTopicScore);
 
   return {
@@ -109,23 +127,22 @@ export function scoreArticle(article, interests = DEFAULT_INTERESTS, now = Date.
   const interestScores = {};
   const evidence = {};
   const matched = [];
+  const topicMatched = [];
 
   for (const interest of interests) {
     const result = scoreInterest(article, interest);
     interestScores[interest] = result.score;
     evidence[interest] = result;
-    if (result.score > 0) matched.push(interest);
+    if (result.titleMatches.length || result.descriptionMatches.length) matched.push(interest);
+    else if (result.issueTopicMatch || result.newsletterTopicMatch) topicMatched.push(interest);
   }
 
-  // A strong match to any one selected interest is sufficient. Coverage is
-  // separate and counts only explicit title/description matches, not broad
-  // publisher categories that may describe hundreds of unrelated issues.
+  // A strong match to any one interest is sufficient. Coverage counts direct
+  // matches only, so a broad feed category cannot pretend to match many topics.
   const relevance = interests.length
     ? Math.max(0, ...Object.values(interestScores))
     : 0;
-  const explicitMatches = Object.values(evidence)
-    .filter(result => result.titleMatches.length || result.descriptionMatches.length).length;
-  const coverage = interests.length ? explicitMatches / interests.length : 0;
+  const coverage = interests.length ? matched.length / interests.length : 0;
 
   const publishedTimestamp = Date.parse(article.publishedAt || "");
   const ageDays = Number.isFinite(publishedTimestamp)
@@ -142,6 +159,7 @@ export function scoreArticle(article, interests = DEFAULT_INTERESTS, now = Date.
     coverage,
     freshness: Math.round(freshness),
     matched,
+    topicMatched,
     interestScores,
     evidence
   };
@@ -151,8 +169,7 @@ export function rankArticles(articles, interests = DEFAULT_INTERESTS, now = Date
   return articles
     .map(article => scoreArticle(article, interests, now))
     .filter(article => interests.length === 0 || article.score > 0)
-    // Keep relevance primary: newer unrelated items must not outrank a clear
-    // topical match. Coverage and freshness break relevance ties separately.
+    // Relevance is primary. Coverage and freshness break relevance ties.
     .sort((a, b) =>
       b.relevance - a.relevance ||
       b.coverage - a.coverage ||
