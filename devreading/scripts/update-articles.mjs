@@ -3,7 +3,8 @@ import fs from "node:fs/promises";
 const FRU_API = "https://newsletters.fru.dev/api";
 const PAGE_SIZE = 200;
 const LOOKBACK_DAYS = 45;
-const MIN_REQUEST_INTERVAL_MS = 1_100;
+const MIN_REQUEST_INTERVAL_MS = 1_200;
+const REQUEST_TIMEOUT_MS = 20_000;
 let lastRequestAt = 0;
 
 function sleep(ms) {
@@ -18,14 +19,20 @@ async function fetchJson(url) {
   while (true) {
     lastRequestAt = Date.now();
     const response = await fetch(url, {
-      headers: { "User-Agent": "DevReading/1.0 (scheduled Fru.dev newsletter reader)" }
+      headers: { "User-Agent": "DevReading/1.0 (scheduled Fru.dev newsletter reader)" },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });
 
     if ((response.status === 429 || response.status >= 500) && attempt < 3) {
-      const retryAfter = Number(response.headers.get("retry-after"));
-      await sleep(Number.isFinite(retryAfter) && retryAfter > 0
-        ? retryAfter * 1000
-        : 1_000 * (2 ** attempt));
+      const retryHeader = response.headers.get("retry-after");
+      const retrySeconds = Number(retryHeader);
+      const retryDate = retryHeader ? Date.parse(retryHeader) : NaN;
+      const retryMs = Number.isFinite(retrySeconds) && retrySeconds > 0
+        ? retrySeconds * 1000
+        : Number.isFinite(retryDate)
+          ? Math.max(0, retryDate - Date.now())
+          : 1_000 * (2 ** attempt);
+      await sleep(retryMs);
       attempt += 1;
       continue;
     }
@@ -116,7 +123,7 @@ function normalizeIssue(issue, newsletters) {
     source: "Fru.dev",
     newsletterSlug,
     newsletter: firstText(newsletter?.name) || newsletterSlug || "Unknown newsletter",
-    author: firstText(newsletter?.author, newsletter?.publisher),
+    author: firstText(issue.author, newsletter?.author),
     publishedAt,
     topic: firstText(issue.topic),
     newsletterTopics: uniqueLabels(newsletter?.topics),
@@ -125,8 +132,7 @@ function normalizeIssue(issue, newsletters) {
     newsletterStatus: firstText(newsletter?.status),
     newsletterPerMonth: Number.isFinite(newsletter?.perMonth) ? newsletter.perMonth : null,
     newsletterLastIssue: firstText(newsletter?.lastIssue),
-    newsletterSubscribe: firstText(newsletter?.subscribe),
-    newsletterArchive: firstText(newsletter?.archive)
+    newsletterSubscribe: firstText(newsletter?.subscribe)
   };
 }
 
@@ -185,7 +191,13 @@ const dataset = {
 await fs.writeFile("articles.json", JSON.stringify(dataset, null, 2) + "\n", "utf8");
 const latestPublishedAt = articles.find(article => article.publishedAt)?.publishedAt ?? null;
 const articlesWithNewsletterMetadata = articles.filter(article =>
-  article.newsletterSlug && (article.author || article.newsletterTopics.length || article.newsletterPlatform)
+  article.newsletterSlug && (
+    article.newsletterPlatform ||
+    article.newsletterAccess ||
+    article.newsletterStatus ||
+    article.newsletterTopics.length ||
+    article.newsletterSubscribe
+  )
 ).length;
 
 console.log(`Collected ${dataset.totalCollected} unique issues from Fru.dev since ${since}.`);
