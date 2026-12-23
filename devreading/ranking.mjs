@@ -26,8 +26,8 @@ export const INTEREST_TERMS = {
     "rendering", "bundle", "caching"
   ],
   "AI-assisted software engineering": [
-    "ai", "agent", "llm", "copilot", "coding assistant", "prompt",
-    "automated coding", "machine learning"
+    "artificial intelligence", "ai", "agent", "llm", "copilot",
+    "coding assistant", "prompt", "machine learning", "generative ai"
   ],
   "UX, UI engineering and design systems": [
     "ux", "ui", "design system", "user interface", "typography",
@@ -35,12 +35,22 @@ export const INTEREST_TERMS = {
   ],
   "Developer tools and productivity": [
     "developer tools", "tooling", "workflow", "productivity", "ide",
-    "testing", "debugging", "build tool", "github"
+    "testing", "debugging", "build tool", "github", "developer experience"
   ]
 };
 
-// These weights are explicit editorial rules, not probabilities. They can be
-// calibrated later against a manually reviewed sample of articles.
+// Fru.dev issue topics are broad categories. They provide useful context, but
+// are intentionally weaker than a match in the article title.
+export const INTEREST_TOPICS = {
+  "Frontend architecture and system design": ["engineering"],
+  "React, TypeScript and JavaScript": ["engineering"],
+  "CSS, HTML and browser technologies": ["engineering"],
+  "Web performance and optimization": ["engineering"],
+  "AI-assisted software engineering": ["ai", "research"],
+  "UX, UI engineering and design systems": ["product", "engineering"],
+  "Developer tools and productivity": ["engineering", "data"]
+};
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FRESHNESS_WINDOW_DAYS = 45;
 
@@ -65,53 +75,62 @@ function evidenceScore(matches, base, increment, maximum) {
   return Math.min(maximum, base + (matches.length - 1) * increment);
 }
 
-function scoreInterest(article, terms) {
+function scoreInterest(article, interest) {
+  const terms = INTEREST_TERMS[interest] || [interest];
   const titleMatches = findTermMatches(article.title, terms);
   const descriptionMatches = findTermMatches(article.description, terms);
-  // feedTopic (engineering / ai / product) is intentionally excluded:
-  // it describes which Fru.dev endpoint returned the issue, not its subject.
-  const topicText = [
-    article.topic,
-    ...(Array.isArray(article.tags) ? article.tags : [])
-  ].join(" ");
-  const topicMatches = findTermMatches(topicText, terms);
+  const issueTopic = normalizeText(article.topic);
+  const issueTopicMatch = Boolean(issueTopic && (INTEREST_TOPICS[interest] || []).includes(issueTopic));
+  const newsletterTopics = Array.isArray(article.newsletterTopics)
+    ? article.newsletterTopics.map(normalizeText)
+    : [];
+  const newsletterTopicMatch = (INTEREST_TOPICS[interest] || [])
+    .some(topic => newsletterTopics.includes(topic));
 
-  // Article titles are the strongest available evidence; descriptions are
-  // next; publisher-supplied topic/category labels are weaker evidence.
-  const titleScore = evidenceScore(titleMatches, 75, 12, 100);
-  const descriptionScore = evidenceScore(descriptionMatches, 65, 10, 90);
-  const topicScore = evidenceScore(topicMatches, 55, 5, 70);
+  // Evidence weights are explicit editorial rules, not probabilities:
+  // title 80+, optional publisher-authored description 70+, issue topic 55,
+  // and newsletter-level topics 35 (publisher context is weakest).
+  const titleScore = evidenceScore(titleMatches, 80, 10, 100);
+  const descriptionScore = evidenceScore(descriptionMatches, 70, 8, 90);
+  const issueTopicScore = issueTopicMatch ? 55 : 0;
+  const newsletterTopicScore = newsletterTopicMatch ? 35 : 0;
+  const score = Math.max(titleScore, descriptionScore, issueTopicScore, newsletterTopicScore);
 
   return {
-    score: Math.max(titleScore, descriptionScore, topicScore),
+    score,
     titleMatches,
     descriptionMatches,
-    topicMatches
+    issueTopicMatch,
+    newsletterTopicMatch
   };
 }
 
 export function scoreArticle(article, interests = DEFAULT_INTERESTS, now = Date.now()) {
   const interestScores = {};
+  const evidence = {};
   const matched = [];
 
   for (const interest of interests) {
-    const result = scoreInterest(article, INTEREST_TERMS[interest] || [interest]);
+    const result = scoreInterest(article, interest);
     interestScores[interest] = result.score;
+    evidence[interest] = result;
     if (result.score > 0) matched.push(interest);
   }
 
-  // Relevance is the best match to any selected interest. One interest should
-  // be sufficient; the user should not need an article to match every topic.
+  // A strong match to any one selected interest is sufficient. Coverage is
+  // separate and counts only explicit title/description matches, not broad
+  // publisher categories that may describe hundreds of unrelated issues.
   const relevance = interests.length
     ? Math.max(0, ...Object.values(interestScores))
     : 0;
-  const coverage = interests.length ? matched.length / interests.length : 0;
+  const explicitMatches = Object.values(evidence)
+    .filter(result => result.titleMatches.length || result.descriptionMatches.length).length;
+  const coverage = interests.length ? explicitMatches / interests.length : 0;
+
   const publishedTimestamp = Date.parse(article.publishedAt || "");
   const ageDays = Number.isFinite(publishedTimestamp)
     ? Math.max(0, (now - publishedTimestamp) / DAY_MS)
     : Infinity;
-  // Freshness is independent of relevance. Missing dates receive 0 freshness
-  // and do not receive an invented publication date.
   const freshness = Number.isFinite(ageDays)
     ? Math.max(0, 100 * (1 - ageDays / FRESHNESS_WINDOW_DAYS))
     : 0;
@@ -123,7 +142,8 @@ export function scoreArticle(article, interests = DEFAULT_INTERESTS, now = Date.
     coverage,
     freshness: Math.round(freshness),
     matched,
-    interestScores
+    interestScores,
+    evidence
   };
 }
 
@@ -131,8 +151,8 @@ export function rankArticles(articles, interests = DEFAULT_INTERESTS, now = Date
   return articles
     .map(article => scoreArticle(article, interests, now))
     .filter(article => interests.length === 0 || article.score > 0)
-    // Lexicographic ordering keeps fresh but irrelevant articles below
-    // relevant articles. Freshness only breaks relevance/coverage ties.
+    // Keep relevance primary: newer unrelated items must not outrank a clear
+    // topical match. Coverage and freshness break relevance ties separately.
     .sort((a, b) =>
       b.relevance - a.relevance ||
       b.coverage - a.coverage ||
