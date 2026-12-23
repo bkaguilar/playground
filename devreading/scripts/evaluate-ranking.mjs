@@ -2,15 +2,18 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import {
   DEFAULT_INTERESTS,
-  INTEREST_TERMS,
   getFreshnessWindowDays,
   rankArticles,
   scoreArticle
 } from "../ranking.mjs";
 
-const NOW = Date.parse("2026-12-23T12:00:00.000Z");
-const day = days => new Date(NOW - days * 24 * 60 * 60 * 1000).toISOString();
-const interest = name => DEFAULT_INTERESTS.find(value => value.startsWith(name));
+const FIXED_NOW = Date.parse("2026-12-23T12:00:00.000Z");
+const day = days => new Date(FIXED_NOW - days * 24 * 60 * 60 * 1000).toISOString();
+const interest = prefix => {
+  const match = DEFAULT_INTERESTS.find(value => value.startsWith(prefix));
+  assert.ok(match, `Missing configured interest: ${prefix}`);
+  return match;
+};
 
 const aiInterest = interest("AI-assisted");
 const reactInterest = interest("React,");
@@ -23,93 +26,106 @@ const fixtures = [
     title: "Build an AI workflow for code reviews",
     url: "https://example.test/ai-title",
     publishedAt: day(1),
-    topic: "engineering",
-    tags: ["artificial intelligence"]
+    topic: "ai"
   },
   {
     id: "not-ai-substring",
     title: "Chair design for compact workspaces",
     url: "https://example.test/chair",
     publishedAt: day(0),
-    topic: "product",
-    tags: []
+    topic: "product"
   },
   {
     id: "react-performance",
     title: "React rendering performance patterns",
     url: "https://example.test/react-performance",
     publishedAt: day(4),
-    topic: "engineering",
-    tags: ["frontend"]
+    topic: "engineering"
   },
   {
-    id: "topic-only",
-    title: "A practical guide to engineering teams",
+    id: "engineering-topic-only",
+    title: "A practical guide to running a small team",
     url: "https://example.test/topic",
     publishedAt: day(2),
-    topic: "architecture",
-    tags: []
+    topic: "engineering"
+  },
+  {
+    id: "newsletter-topic-only",
+    title: "A practical guide to running a small team",
+    url: "https://example.test/newsletter-topic",
+    publishedAt: day(2),
+    topic: "product",
+    newsletterTopics: ["AI and agents"]
   },
   {
     id: "stale-react",
-    title: "React component architecture",
+    title: "React state management patterns",
     url: "https://example.test/stale-react",
     publishedAt: day(60),
-    topic: "frontend"
+    topic: "engineering"
   },
   {
     id: "unknown-date",
     title: "React hooks in practice",
     url: "https://example.test/unknown-date",
     publishedAt: null,
-    topic: "frontend"
+    topic: "engineering"
   }
 ];
 
+let testsRun = 0;
 function test(name, fn) {
   fn();
+  testsRun += 1;
   console.log(`PASS ${name}`);
 }
 
-test("term matching respects word boundaries", () => {
-  const unrelated = scoreArticle(fixtures[1], [aiInterest], NOW);
-  assert.equal(unrelated.relevance, 0, "AI must not match the substring in 'chair'");
-  const actual = scoreArticle(fixtures[0], [aiInterest], NOW);
-  assert.ok(actual.relevance >= 75);
+test("short keywords match whole words, not substrings", () => {
+  assert.equal(scoreArticle(fixtures[1], [aiInterest], FIXED_NOW).relevance, 0);
+  assert.ok(scoreArticle(fixtures[0], [aiInterest], FIXED_NOW).relevance >= 80);
 });
 
-test("title evidence scores higher than topic-only evidence", () => {
-  const title = scoreArticle(fixtures[4], [reactInterest], NOW);
-  const topic = scoreArticle(fixtures[3], [architectureInterest], NOW);
-  assert.ok(title.relevance > topic.relevance);
+test("direct title evidence outranks broad issue-topic evidence", () => {
+  const titleMatch = scoreArticle(fixtures[5], [reactInterest], FIXED_NOW);
+  const topicMatch = scoreArticle(fixtures[3], [reactInterest], FIXED_NOW);
+  assert.equal(topicMatch.relevance, 42);
+  assert.ok(titleMatch.relevance > topicMatch.relevance);
 });
 
-test("one article can match multiple interests independently", () => {
-  const result = scoreArticle(fixtures[2], [reactInterest, performanceInterest], NOW);
+test("newsletter-level topics are weaker than issue-level topics", () => {
+  const issueTopic = scoreArticle(fixtures[3], [reactInterest], FIXED_NOW);
+  const newsletterTopic = scoreArticle(fixtures[4], [aiInterest], FIXED_NOW);
+  assert.equal(issueTopic.relevance, 42);
+  assert.equal(newsletterTopic.relevance, 25);
+});
+
+test("one article is scored independently against multiple interests", () => {
+  const result = scoreArticle(fixtures[2], [reactInterest, performanceInterest], FIXED_NOW);
   assert.ok(result.interestScores[reactInterest] > 0);
   assert.ok(result.interestScores[performanceInterest] > 0);
   assert.equal(result.interestScores[aiInterest], undefined);
+  assert.equal(result.matched.length, 2);
 });
 
-test("freshness is separate, bounded and transparent", () => {
+test("freshness is independent, bounded and transparent", () => {
   assert.equal(getFreshnessWindowDays(), 45);
-  assert.equal(scoreArticle({ title: "React", publishedAt: day(0) }, [reactInterest], NOW).freshness, 100);
-  assert.equal(scoreArticle({ title: "React", publishedAt: day(45) }, [reactInterest], NOW).freshness, 0);
-  assert.equal(scoreArticle({ title: "React", publishedAt: null }, [reactInterest], NOW).freshness, 0);
+  assert.equal(scoreArticle({ title: "React", publishedAt: day(0) }, [reactInterest], FIXED_NOW).freshness, 100);
+  assert.equal(scoreArticle({ title: "React", publishedAt: day(45) }, [reactInterest], FIXED_NOW).freshness, 0);
+  assert.equal(scoreArticle({ title: "React", publishedAt: null }, [reactInterest], FIXED_NOW).freshness, 0);
 });
 
-test("freshness breaks relevance ties but does not outrank stronger relevance", () => {
+test("freshness breaks ties but cannot outrank stronger relevance", () => {
   const ranked = rankArticles([
-    { ...fixtures[4], id: "older-react", title: "React component architecture", publishedAt: day(30) },
-    { ...fixtures[4], id: "newer-react", title: "React component architecture", publishedAt: day(1) },
-    { id: "fresh-unrelated", title: "A recipe for bread", publishedAt: day(0), topic: "food" }
-  ], [reactInterest], NOW);
+    { ...fixtures[5], id: "older-react", publishedAt: day(30) },
+    { ...fixtures[5], id: "newer-react", publishedAt: day(1) },
+    { id: "fresh-unrelated", title: "A recipe for bread", publishedAt: day(0), topic: "product" }
+  ], [reactInterest], FIXED_NOW);
   assert.deepEqual(ranked.slice(0, 2).map(item => item.id), ["newer-react", "older-react"]);
   assert.ok(ranked.every(item => item.id !== "fresh-unrelated"));
 });
 
-test("empty interests preserve all articles and rank by freshness", () => {
-  const ranked = rankArticles(fixtures.slice(0, 2), [], NOW);
+test("empty interests preserve the dataset and sort by freshness", () => {
+  const ranked = rankArticles(fixtures.slice(0, 2), [], FIXED_NOW);
   assert.equal(ranked.length, 2);
   assert.equal(ranked[0].id, "not-ai-substring");
   assert.ok(ranked.every(item => item.relevance === 0));
@@ -118,24 +134,34 @@ test("empty interests preserve all articles and rank by freshness", () => {
 const dataset = JSON.parse(await fs.readFile(new URL("../articles.json", import.meta.url), "utf8"));
 if (!Array.isArray(dataset.articles)) throw new Error("articles.json must contain an articles array.");
 
-const topTen = rankArticles(dataset.articles).slice(0, 10);
-const descriptions = dataset.articles.filter(article => article.description).length;
-const tagged = dataset.articles.filter(article =>
-  article.topic || (Array.isArray(article.tags) && article.tags.length)
+const topTen = rankArticles(dataset.articles, DEFAULT_INTERESTS, Date.now()).slice(0, 10);
+const withNewsletterMetadata = dataset.articles.filter(article =>
+  article.newsletterSlug || article.newsletterTopics?.length || article.newsletterPlatform
 ).length;
+const withIssueTopics = dataset.articles.filter(article => article.topic).length;
+const directMatchCounts = Object.fromEntries(DEFAULT_INTERESTS.map(name => [
+  name,
+  topTen.filter(article => article.matched.includes(name)).length
+]));
 
 console.log("");
 console.log("Top 10 current Fru.dev snapshot");
-console.log("Rank | Relevance | Freshness | Interest matches | Publication date | Title");
+console.log("Rank | Relevance | Freshness | Direct interest matches | Topic-only matches | Publication date | Title");
 topTen.forEach((article, index) => {
-  const matches = article.matched.map(value => value.split(",")[0]).join(", ") || "none";
+  const direct = article.matched.map(value => value.split(",")[0]).join(", ") || "none";
+  const topicOnly = article.topicMatched.map(value => value.split(",")[0]).join(", ") || "none";
   console.log(
-    `${String(index + 1).padStart(2, "0")} | ${String(article.relevance).padStart(3, " ")} | ${String(article.freshness).padStart(3, " ")} | ${matches} | ${article.publishedAt || "date unavailable"} | ${article.title}`
+    `${String(index + 1).padStart(2, "0")} | ${String(article.relevance).padStart(3, " ")} | ${String(article.freshness).padStart(3, " ")} | ${direct} | ${topicOnly} | ${article.publishedAt || "date unavailable"} | ${article.title}`
   );
 });
 console.log("");
-console.log(`Snapshot: ${dataset.totalCollected ?? dataset.articles.length} articles`);
-console.log(`Articles with source descriptions: ${descriptions}`);
-console.log(`Articles with source topic/category metadata: ${tagged}`);
-console.log(`Selected interests: ${DEFAULT_INTERESTS.length}`);
-console.log("Note: this is a deterministic ranking audit, not a human relevance-quality measurement.");
+console.log(`Tests passed: ${testsRun}`);
+console.log(`Snapshot: ${dataset.totalCollected ?? dataset.articles.length} articles since ${dataset.since || "source date unavailable"}`);
+console.log(`Newest issue: ${dataset.articles[0]?.publishedAt || "date unavailable"}`);
+console.log(`Issues with newsletter catalogue metadata: ${withNewsletterMetadata}`);
+console.log(`Issues with issue-level topic metadata: ${withIssueTopics}`);
+console.log("Direct-match counts in top 10 by interest:");
+for (const [name, count] of Object.entries(directMatchCounts)) {
+  console.log(`- ${name}: ${count}`);
+}
+console.log("This is an automated ranking audit, not a human relevance-quality measurement.");
