@@ -44,7 +44,8 @@ async function fetchIssues(topic) {
     }
 
     const description = firstText(issue.description, issue.excerpt, issue.summary);
-    const tags = collectLabels(issue.categories, issue.category, issue.tags);
+    const sourceTopic = firstText(issue.topic);
+    const tags = collectLabels(issue.categories, issue.category, issue.tags, sourceTopic);
 
     return {
       id: `fru-${issue.url}`,
@@ -54,7 +55,8 @@ async function fetchIssues(topic) {
       newsletter: firstText(issue.newsletter) || "Unknown newsletter",
       author: firstText(issue.author),
       publishedAt,
-      topic: firstText(issue.topic) || topic,
+      topic: sourceTopic,
+      feedTopic: topic,
       tags,
       ...(description ? { description } : {})
     };
