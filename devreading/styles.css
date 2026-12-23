@@ -26,3 +26,6 @@ button,input,select{font:inherit}button{cursor:pointer}
 .notice,.source-warning{margin:18px 0;border:1px solid var(--line);background:#eff3ed;padding:20px;color:#59675d;font-size:12px}.notice.error{border-color:#f0d4ce;background:#fff0ed;color:#943e32}.source-warning{background:#fff9e8}.source-warning p{margin:7px 0 0;overflow-wrap:anywhere}
 [hidden]{display:none!important}footer{padding-top:24px;color:#929b94;font-size:10px;line-height:1.6}
 @media(max-width:650px){.shell{padding:0 20px}.topbar{height:70px}.privacy{display:none}.intro{padding:55px 0 42px}.intro h1{letter-spacing:-2px}.article{grid-template-columns:25px minmax(0,1fr) 44px;gap:10px}.article h3{font-size:16px}.article-foot{align-items:flex-start;flex-direction:column}.filters{flex-direction:column}.filters select{height:40px}.meta{font-size:8px}}
+
+.topic-match{background:#f4f3e9!important;color:#827b58!important}
+.score small{display:block;margin-top:6px;color:#99a39b;font:9px "DM Mono",monospace;text-transform:none;letter-spacing:0}
