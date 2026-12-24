@@ -8,11 +8,11 @@ Static newsletter reading dashboard using **vanilla HTML, CSS and JavaScript**. 
 - Fru.dev newsletter catalogue: https://newsletters.fru.dev/api/newsletters
 - API field and update methodology: https://newsletters.fru.dev/agents and https://newsletters.fru.dev/method
 
-The collector requests all issues from the last 45 days using Fru.dev's paginated `/api/issues?since=...` endpoint (maximum 200 records per page). It deduplicates canonical issue URLs and enriches each issue with the matching newsletter's author/publisher, topics, platform, access, cadence and status when those fields are available.
+The collector requests the last 45 days of issues separately for Fru.dev's eight documented topics (`ai`, `research`, `data`, `engineering`, `chips`, `business`, `product` and `policy`). Each topic is paginated in batches of up to 200 issues. This keeps pagination within the provider's effective offset range; the unfiltered 45-day result can exceed that range and repeat its last page. The collector deduplicates canonical issue URLs and enriches each issue with the matching newsletter's author/publisher, topics, platform, access, cadence and status when those fields are available.
 
 Fru.dev stores issue titles, dates and links, not full article text or summaries. The collector therefore does not invent article summaries. Issue and newsletter descriptions are not required by the ranking system.
 
-Fru.dev checks source feeds daily at 13:15 UTC, but rotates through newsletters according to how long ago each feed was read; an individual newsletter is therefore revisited every few days. API responses are cached for an hour. DevReading publishes a new snapshot each day, but the issue set changes only when Fru.dev discovers new issues.
+Fru.dev checks source feeds daily at 13:15 UTC, but rotates through newsletters according to how long ago each feed was read; an individual newsletter is therefore revisited every few days, not every day. API responses are cached for an hour. DevReading publishes a new snapshot each day, but the issue set changes only when Fru.dev discovers new issues.
 
 ## Local development
 
@@ -37,8 +37,8 @@ Each selected interest receives its own score from the evidence available in an 
 |---|---:|
 | Exact title term match | 80–100 |
 | Publisher-authored description, if a source provides one | 70–90 |
-| Issue topic match | 42 |
-| Newsletter topic match | 25 |
+| Issue topic match | 30 |
+| Newsletter topic match | 18 |
 | No match | 0 |
 
 Short terms are matched on normalized word boundaries, so `AI` does not match inside a word such as `chair`. The overall relevance score is the strongest per-interest score. Direct title/description interest coverage is calculated separately.
@@ -73,7 +73,7 @@ In repository Settings → Pages, select **GitHub Actions** as the deployment so
 
 ## Limitations
 
-- Snapshot generation is daily; Fru.dev reads its source feeds weekly, so the issue set may not change every day.
+- Snapshot generation is daily; Fru.dev checks feeds daily but revisits each individual source every few days, so the issue set may not change every day.
 - Ranking uses issue titles and source metadata, not full article bodies.
 - Newsletter-level topics are broad publisher context and receive a lower score than direct issue-title evidence.
 - Saved articles are stored in local browser storage, not synchronized across devices.
