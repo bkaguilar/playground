@@ -17,8 +17,8 @@ export const INTEREST_TERMS = {
   ],
   "React, TypeScript and JavaScript": [
     "react", "react native", "typescript", "javascript", "ecmascript",
-    "next.js", "node.js", "component", "components", "hook", "hooks",
-    "vue", "angular", "svelte", "vite", "deno", "bun", "web framework"
+    "next.js", "node.js", "vue", "angular", "svelte", "vite", "deno",
+    "bun", "web framework"
   ],
   "CSS, HTML and browser technologies": [
     "css", "html", "browser", "web platform", "dom", "web api",
