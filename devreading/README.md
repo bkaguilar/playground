@@ -8,7 +8,7 @@ Static newsletter reading dashboard using **vanilla HTML, CSS and JavaScript**. 
 - Fru.dev newsletter catalogue: https://newsletters.fru.dev/api/newsletters
 - API field and update methodology: https://newsletters.fru.dev/agents and https://newsletters.fru.dev/method
 
-The collector requests the last 45 days of issues separately for Fru.dev's eight documented topics (`ai`, `research`, `data`, `engineering`, `chips`, `business`, `product` and `policy`). Each topic is paginated in batches of up to 200 issues. This keeps pagination within the provider's effective offset range; the unfiltered 45-day result can exceed that range and repeat its last page. The collector deduplicates canonical issue URLs and enriches each issue with the matching newsletter's author/publisher, topics, platform, access, cadence and status when those fields are available.
+The collector loads Fru.dev's paginated newsletter catalogue, selects newsletters whose catalogue `lastIssue` date is within the last 45 days, and requests recent issues separately using the documented `newsletter` and `since` filters. Each result is paginated in batches of up to 200 issues, avoiding the repeated-page behavior seen when broad queries exceed the provider's effective offset range. Newsletters without a verifiable recent `lastIssue` date are skipped. The collector deduplicates canonical issue URLs and enriches each issue with the matching newsletter's author/publisher, topics, platform, access, cadence and status when those fields are available.
 
 Fru.dev stores issue titles, dates and links, not full article text or summaries. The collector therefore does not invent article summaries. Issue and newsletter descriptions are not required by the ranking system.
 
