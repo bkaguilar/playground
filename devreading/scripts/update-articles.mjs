@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 
 const FRU_API = "https://newsletters.fru.dev/api";
 const PAGE_SIZE = 200;
+const MAX_ISSUE_PAGES = 100;
 const LOOKBACK_DAYS = 45;
 const MIN_REQUEST_INTERVAL_MS = 1_200;
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -86,7 +87,10 @@ async function fetchNewsletterCatalogue() {
 
 async function fetchRecentIssues(since) {
   const collected = [];
-  for (let offset = 0; ; offset += PAGE_SIZE) {
+  const seenPageSignatures = new Set();
+
+  for (let pageIndex = 0; pageIndex < MAX_ISSUE_PAGES; pageIndex += 1) {
+    const offset = pageIndex * PAGE_SIZE;
     const url = new URL(`${FRU_API}/issues`);
     url.searchParams.set("since", since);
     url.searchParams.set("limit", String(PAGE_SIZE));
@@ -97,11 +101,21 @@ async function fetchRecentIssues(since) {
       throw new Error("Fru.dev returned an invalid issues response.");
     }
 
+    // Stop safely if the API ignores offset or repeats a cached page. Without
+    // this guard a full-sized repeated page could keep the scheduled job alive
+    // indefinitely.
+    const pageSignature = payload.issues.map(issue => String(issue.url || issue.title || "")).join("\\n");
+    if (pageSignature && seenPageSignatures.has(pageSignature)) {
+      throw new Error(`Fru.dev repeated the issues page at offset ${offset}; pagination stopped.`);
+    }
+    if (pageSignature) seenPageSignatures.add(pageSignature);
+
     collected.push(...payload.issues);
-    console.log(`Read ${collected.length} of at least ${offset + payload.issues.length} issues since ${since}.`);
-    if (payload.issues.length < PAGE_SIZE) break;
+    console.log(`Read ${collected.length} issues through offset ${offset} since ${since}.`);
+    if (payload.issues.length < PAGE_SIZE) return collected;
   }
-  return collected;
+
+  throw new Error(`Fru.dev exceeded the ${MAX_ISSUE_PAGES}-page safety limit for issues since ${since}.`);
 }
 
 function normalizeIssue(issue, newsletters) {
