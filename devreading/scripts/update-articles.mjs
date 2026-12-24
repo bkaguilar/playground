@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 
 const FRU_API = "https://newsletters.fru.dev/api";
 const PAGE_SIZE = 200;
+const ISSUE_TOPICS = ["ai", "research", "data", "engineering", "chips", "business", "product", "policy"];
 const MAX_ISSUE_PAGES = 100;
 const LOOKBACK_DAYS = 45;
 const MIN_REQUEST_INTERVAL_MS = 1_200;
@@ -87,37 +88,60 @@ async function fetchNewsletterCatalogue() {
 
 async function fetchRecentIssues(since) {
   const collected = [];
-  const seenPageSignatures = new Set();
 
-  for (let pageIndex = 0; pageIndex < MAX_ISSUE_PAGES; pageIndex += 1) {
-    const offset = pageIndex * PAGE_SIZE;
-    const url = new URL(`${FRU_API}/issues`);
-    url.searchParams.set("since", since);
-    url.searchParams.set("limit", String(PAGE_SIZE));
-    url.searchParams.set("offset", String(offset));
+  // Fru.dev documents eight issue topics. Query each topic independently so
+  // pagination stays within the provider's effective offset range; a single
+  // unfiltered 45-day query can exceed that range and repeat its last page.
+  for (const topic of ISSUE_TOPICS) {
+    const seenPageSignatures = new Set();
+    const topicStart = collected.length;
+    let reachedEnd = false;
 
-    const payload = await fetchJson(url.toString());
-    if (!Array.isArray(payload.issues)) {
-      throw new Error("Fru.dev returned an invalid issues response.");
+    for (let pageIndex = 0; pageIndex < MAX_ISSUE_PAGES; pageIndex += 1) {
+      const offset = pageIndex * PAGE_SIZE;
+      const url = new URL(`${FRU_API}/issues`);
+      url.searchParams.set("since", since);
+      url.searchParams.set("topic", topic);
+      url.searchParams.set("limit", String(PAGE_SIZE));
+      url.searchParams.set("offset", String(offset));
+
+      const payload = await fetchJson(url.toString());
+      if (!Array.isArray(payload.issues)) {
+        throw new Error(`Fru.dev returned an invalid issues response for topic "${topic}".`);
+      }
+
+      // Fail rather than silently publishing a partial topic if the API ignores
+      // offset or repeats a cached/capped page.
+      const pageSignature = payload.issues
+        .map(issue => String(issue.url || issue.title || ""))
+        .join("\\n");
+      if (pageSignature && seenPageSignatures.has(pageSignature)) {
+        throw new Error(
+          `Fru.dev repeated the issues page for topic "${topic}" at offset ${offset}; pagination stopped.`
+        );
+      }
+      if (pageSignature) seenPageSignatures.add(pageSignature);
+
+      collected.push(...payload.issues);
+      if (payload.issues.length < PAGE_SIZE) {
+        reachedEnd = true;
+        break;
+      }
     }
 
-    // Stop safely if the API ignores offset or repeats a cached page. Without
-    // this guard a full-sized repeated page could keep the scheduled job alive
-    // indefinitely.
-    const pageSignature = payload.issues.map(issue => String(issue.url || issue.title || "")).join("\\n");
-    if (pageSignature && seenPageSignatures.has(pageSignature)) {
-      throw new Error(`Fru.dev repeated the issues page at offset ${offset}; pagination stopped.`);
+    if (!reachedEnd) {
+      throw new Error(
+        `Fru.dev exceeded the ${MAX_ISSUE_PAGES}-page safety limit for topic "${topic}" since ${since}.`
+      );
     }
-    if (pageSignature) seenPageSignatures.add(pageSignature);
 
-    collected.push(...payload.issues);
-    console.log(`Read ${collected.length} issues through offset ${offset} since ${since}.`);
-    if (payload.issues.length < PAGE_SIZE) return collected;
+    console.log(
+      `Read ${collected.length - topicStart} issues for topic "${topic}" since ${since}.`
+    );
   }
 
-  throw new Error(`Fru.dev exceeded the ${MAX_ISSUE_PAGES}-page safety limit for issues since ${since}.`);
+  return collected;
 }
-
 function normalizeIssue(issue, newsletters) {
   if (!issue.title || !issue.url || !/^https?:\/\//i.test(issue.url)) return null;
 
