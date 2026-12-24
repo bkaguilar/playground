@@ -32,9 +32,9 @@ export const INTEREST_TERMS = {
   ],
   "AI-assisted software engineering": [
     "artificial intelligence", "openai", "chatgpt", "claude",
-    "generative ai", "ai", "agent", "agents", "agentic", "llm", "llms",
-    "copilot", "cursor", "coding assistant", "coding agent",
-    "prompt engineering", "machine learning"
+    "generative ai", "ai", "ai agent", "ai agents", "agentic ai",
+    "llm", "llms", "copilot", "cursor", "coding assistant",
+    "coding agent", "prompt engineering", "machine learning"
   ],
   "UX, UI engineering and design systems": [
     "ux", "ui", "design system", "user interface", "typography",
@@ -89,9 +89,21 @@ function canonicalTopic(value) {
 
 function findTermMatches(value, terms) {
   const normalizedText = ` ${normalizeText(value)} `;
-  return terms.filter(term => {
+  const matched = terms.filter(term => {
     const normalizedTerm = normalizeText(term);
     return normalizedTerm && normalizedText.includes(` ${normalizedTerm} `);
+  });
+
+  // Avoid inflating evidence when a longer phrase already contains a shorter
+  // term, e.g. count "generative AI" once rather than as two matches.
+  return matched.filter(term => {
+    const normalizedTerm = normalizeText(term);
+    return !matched.some(other => {
+      if (other === term) return false;
+      const normalizedOther = normalizeText(other);
+      return normalizedOther.length > normalizedTerm.length &&
+        ` ${normalizedOther} `.includes(` ${normalizedTerm} `);
+    });
   });
 }
 
@@ -118,12 +130,12 @@ function scoreInterest(article, interest) {
   const newsletterTopicMatch = targetTopics.some(topic => newsletterTopics.includes(topic));
 
   // Editorial weights, not probabilities:
-  // title 80-100, optional description 70-90, issue topic 42,
-  // newsletter topic 25. Direct issue-title evidence wins over broad metadata.
+  // title 80-100, optional description 70-90, issue topic 30,
+  // newsletter topic 18. Broad labels are weak discovery hints only.
   const titleScore = evidenceScore(titleMatches, 80, 10, 100);
   const descriptionScore = evidenceScore(descriptionMatches, 70, 8, 90);
-  const issueTopicScore = issueTopicMatch ? 42 : 0;
-  const newsletterTopicScore = newsletterTopicMatch ? 25 : 0;
+  const issueTopicScore = issueTopicMatch ? 30 : 0;
+  const newsletterTopicScore = newsletterTopicMatch ? 18 : 0;
   const score = Math.max(titleScore, descriptionScore, issueTopicScore, newsletterTopicScore);
 
   return {
