@@ -86,19 +86,19 @@ async function fetchNewsletterCatalogue() {
 }
 
 async function fetchRecentIssues(since, newsletters) {
-  // The unfiltered and topic-filtered issue endpoints can exceed Fru.dev's
-  // effective offset range. Query each newsletter independently instead.
-  // The catalogue's lastIssue field lets us skip sources with no issue in the
-  // requested window, keeping the number of requests bounded to active feeds.
+  // Broad and topic-filtered issue endpoints can exceed Fru.dev's effective
+  // offset range. Query only newsletters whose catalogue lastIssue is within
+  // the requested window, keeping each result set independent and bounded.
   const activeNewsletters = [...newsletters.values()].filter(newsletter => {
-    const lastIssue = Date.parse(newsletter.lastIssue || "");
-    return !Number.isFinite(lastIssue) ||
-      new Date(lastIssue).toISOString().slice(0, 10) >= since;
+    const lastIssue = String(newsletter.lastIssue || "").slice(0, 10);
+    return /^\\d{4}-\\d{2}-\\d{2}$/.test(lastIssue) && lastIssue >= since;
   });
+  const skippedNewsletters = newsletters.size - activeNewsletters.length;
 
   if (activeNewsletters.length === 0) {
-    throw new Error(`Fru.dev has no newsletters with an issue since ${since}.`);
+    throw new Error(`Fru.dev has no newsletters with a catalogue issue date since ${since}.`);
   }
+  console.log(`Skipping ${skippedNewsletters} newsletters with no verifiable recent catalogue issue date.`);
 
   console.log(
     `Querying ${activeNewsletters.length} newsletters with a latest issue since ${since}.`
