@@ -12,7 +12,7 @@ The collector requests all issues from the last 45 days using Fru.dev's paginate
 
 Fru.dev stores issue titles, dates and links, not full article text or summaries. The collector therefore does not invent article summaries. Issue and newsletter descriptions are not required by the ranking system.
 
-Fru.dev reads source newsletters on a weekly cadence and its API responses are cached for an hour. DevReading publishes a new snapshot each day, but a daily snapshot does not guarantee that each newsletter has published a new issue that day.
+Fru.dev checks source feeds daily at 13:15 UTC, but rotates through newsletters according to how long ago each feed was read; an individual newsletter is therefore revisited every few days. API responses are cached for an hour. DevReading publishes a new snapshot each day, but the issue set changes only when Fru.dev discovers new issues.
 
 ## Local development
 
