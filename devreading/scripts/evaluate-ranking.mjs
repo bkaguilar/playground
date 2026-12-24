@@ -85,18 +85,27 @@ test("short keywords match whole words, not substrings", () => {
   assert.ok(scoreArticle(fixtures[0], [aiInterest], FIXED_NOW).relevance >= 80);
 });
 
+test("overlapping phrase matches are counted once", () => {
+  const result = scoreArticle({
+    title: "Generative AI tools for software teams",
+    publishedAt: day(1)
+  }, [aiInterest], FIXED_NOW);
+  assert.equal(result.evidence[aiInterest].titleMatches.length, 1);
+  assert.equal(result.relevance, 80);
+});
+
 test("direct title evidence outranks broad issue-topic evidence", () => {
   const titleMatch = scoreArticle(fixtures[5], [reactInterest], FIXED_NOW);
   const topicMatch = scoreArticle(fixtures[3], [reactInterest], FIXED_NOW);
-  assert.equal(topicMatch.relevance, 42);
+  assert.equal(topicMatch.relevance, 30);
   assert.ok(titleMatch.relevance > topicMatch.relevance);
 });
 
 test("newsletter-level topics are weaker than issue-level topics", () => {
   const issueTopic = scoreArticle(fixtures[3], [reactInterest], FIXED_NOW);
   const newsletterTopic = scoreArticle(fixtures[4], [aiInterest], FIXED_NOW);
-  assert.equal(issueTopic.relevance, 42);
-  assert.equal(newsletterTopic.relevance, 25);
+  assert.equal(issueTopic.relevance, 30);
+  assert.equal(newsletterTopic.relevance, 18);
 });
 
 test("one article is scored independently against multiple interests", () => {
