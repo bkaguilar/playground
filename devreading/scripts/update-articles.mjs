@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 
 const FRU_API = "https://newsletters.fru.dev/api";
 const PAGE_SIZE = 200;
-const ISSUE_TOPICS = ["ai", "research", "data", "engineering", "chips", "business", "product", "policy"];
 const MAX_ISSUE_PAGES = 100;
 const LOOKBACK_DAYS = 45;
 const MIN_REQUEST_INTERVAL_MS = 1_200;
@@ -86,38 +85,51 @@ async function fetchNewsletterCatalogue() {
   return catalogue;
 }
 
-async function fetchRecentIssues(since) {
-  const collected = [];
+async function fetchRecentIssues(since, newsletters) {
+  // The unfiltered and topic-filtered issue endpoints can exceed Fru.dev's
+  // effective offset range. Query each newsletter independently instead.
+  // The catalogue's lastIssue field lets us skip sources with no issue in the
+  // requested window, keeping the number of requests bounded to active feeds.
+  const activeNewsletters = [...newsletters.values()].filter(newsletter => {
+    const lastIssue = Date.parse(newsletter.lastIssue || "");
+    return !Number.isFinite(lastIssue) ||
+      new Date(lastIssue).toISOString().slice(0, 10) >= since;
+  });
 
-  // Fru.dev documents eight issue topics. Query each topic independently so
-  // pagination stays within the provider's effective offset range; a single
-  // unfiltered 45-day query can exceed that range and repeat its last page.
-  for (const topic of ISSUE_TOPICS) {
+  if (activeNewsletters.length === 0) {
+    throw new Error(`Fru.dev has no newsletters with an issue since ${since}.`);
+  }
+
+  console.log(
+    `Querying ${activeNewsletters.length} newsletters with a latest issue since ${since}.`
+  );
+
+  const collected = [];
+  for (const [newsletterIndex, newsletter] of activeNewsletters.entries()) {
     const seenPageSignatures = new Set();
-    const topicStart = collected.length;
     let reachedEnd = false;
 
     for (let pageIndex = 0; pageIndex < MAX_ISSUE_PAGES; pageIndex += 1) {
       const offset = pageIndex * PAGE_SIZE;
       const url = new URL(`${FRU_API}/issues`);
       url.searchParams.set("since", since);
-      url.searchParams.set("topic", topic);
+      url.searchParams.set("newsletter", String(newsletter.slug));
       url.searchParams.set("limit", String(PAGE_SIZE));
       url.searchParams.set("offset", String(offset));
 
       const payload = await fetchJson(url.toString());
       if (!Array.isArray(payload.issues)) {
-        throw new Error(`Fru.dev returned an invalid issues response for topic "${topic}".`);
+        throw new Error(
+          `Fru.dev returned an invalid issues response for newsletter "${newsletter.slug}".`
+        );
       }
 
-      // Fail rather than silently publishing a partial topic if the API ignores
-      // offset or repeats a cached/capped page.
       const pageSignature = payload.issues
         .map(issue => String(issue.url || issue.title || ""))
         .join("\\n");
       if (pageSignature && seenPageSignatures.has(pageSignature)) {
         throw new Error(
-          `Fru.dev repeated the issues page for topic "${topic}" at offset ${offset}; pagination stopped.`
+          `Fru.dev repeated the issues page for newsletter "${newsletter.slug}" at offset ${offset}; pagination stopped.`
         );
       }
       if (pageSignature) seenPageSignatures.add(pageSignature);
@@ -131,13 +143,15 @@ async function fetchRecentIssues(since) {
 
     if (!reachedEnd) {
       throw new Error(
-        `Fru.dev exceeded the ${MAX_ISSUE_PAGES}-page safety limit for topic "${topic}" since ${since}.`
+        `Fru.dev exceeded the ${MAX_ISSUE_PAGES}-page safety limit for newsletter "${newsletter.slug}".`
       );
     }
 
-    console.log(
-      `Read ${collected.length - topicStart} issues for topic "${topic}" since ${since}.`
-    );
+    if ((newsletterIndex + 1) % 25 === 0 || newsletterIndex + 1 === activeNewsletters.length) {
+      console.log(
+        `Queried ${newsletterIndex + 1}/${activeNewsletters.length} active newsletters; ${collected.length} issues read.`
+      );
+    }
   }
 
   return collected;
@@ -188,7 +202,11 @@ try {
   console.warn(sourceErrors.at(-1));
 }
 
-const rawIssues = await fetchRecentIssues(since);
+if (newsletters.size === 0) {
+  throw new Error(`Fru.dev newsletter catalogue is required for per-newsletter issue collection.`);
+}
+
+const rawIssues = await fetchRecentIssues(since, newsletters);
 const unique = new Map();
 for (const rawIssue of rawIssues) {
   const article = normalizeIssue(rawIssue, newsletters);
